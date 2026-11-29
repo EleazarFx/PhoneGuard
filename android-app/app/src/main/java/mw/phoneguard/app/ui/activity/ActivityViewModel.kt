@@ -45,6 +45,9 @@ class ActivityViewModel(application: Application) : AndroidViewModel(application
     val enlargedPhotoFile = MutableStateFlow<File?>(null)
     val activeVideoFile = MutableStateFlow<File?>(null)
 
+    val isSelectionMode = MutableStateFlow(false)
+    val selectedEventIds = MutableStateFlow<Set<String>>(emptySet())
+
     val allEvents: StateFlow<List<EventEntity>> = db.eventDao()
         .observeAll(tokenStore.getDeviceId() ?: "")
         .stateIn(
@@ -120,9 +123,87 @@ class ActivityViewModel(application: Application) : AndroidViewModel(application
     fun dismissEvent(eventId: String) {
         viewModelScope.launch {
             db.eventDao().markDismissed(eventId)
+            deleteEvidenceForEvents(listOf(eventId))
             if (selectedEventId.value == eventId) {
                 selectedEventId.value = null
             }
+        }
+    }
+
+    fun toggleSelectionMode() {
+        if (isSelectionMode.value) {
+            exitSelectionMode()
+        } else {
+            enterSelectionMode()
+        }
+    }
+
+    fun enterSelectionMode(initialEventId: String? = null) {
+        isSelectionMode.value = true
+        if (initialEventId != null) {
+            selectedEventIds.value = setOf(initialEventId)
+        }
+    }
+
+    fun exitSelectionMode() {
+        isSelectionMode.value = false
+        selectedEventIds.value = emptySet()
+    }
+
+    fun toggleEventSelection(eventId: String) {
+        val current = selectedEventIds.value.toMutableSet()
+        if (current.contains(eventId)) {
+            current.remove(eventId)
+        } else {
+            current.add(eventId)
+        }
+        selectedEventIds.value = current
+    }
+
+    fun selectAll() {
+        val allIds = filteredEvents.value.map { it.id }.toSet()
+        selectedEventIds.value = allIds
+    }
+
+    fun deselectAll() {
+        selectedEventIds.value = emptySet()
+    }
+
+    fun clearSyncedEvents(onComplete: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val syncedIds = db.eventDao().getSyncedUnpreservedIds()
+            if (syncedIds.isNotEmpty()) {
+                val count = db.eventDao().deleteSyncedUnpreserved()
+                deleteEvidenceForEvents(syncedIds)
+                onComplete(count)
+            } else {
+                onComplete(0)
+            }
+        }
+    }
+
+    fun deleteSelectedEvents(onComplete: (Int) -> Unit = {}) {
+        val idsToDelete = selectedEventIds.value.toList()
+        if (idsToDelete.isEmpty()) {
+            onComplete(0)
+            return
+        }
+        viewModelScope.launch {
+            val count = db.eventDao().deleteByIds(idsToDelete)
+            deleteEvidenceForEvents(idsToDelete)
+            exitSelectionMode()
+            onComplete(count)
+        }
+    }
+
+    private fun deleteEvidenceForEvents(eventIds: List<String>) {
+        val capturesDir = File(getApplication<Application>().filesDir, "captures")
+        if (!capturesDir.exists()) return
+        for (id in eventIds) {
+            val photoFile = File(capturesDir, "$id.jpg")
+            if (photoFile.exists()) photoFile.delete()
+            val videoFile = File(capturesDir, "$id.mp4")
+            if (videoFile.exists()) videoFile.delete()
         }
     }
 

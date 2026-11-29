@@ -40,6 +40,7 @@ object Events : UUIDTable("events") {
     val captureStatus = varchar("capture_status", 30).nullable()
     val photoSha256 = varchar("photo_sha256", 64).nullable()
     val videoSha256 = varchar("video_sha256", 64).nullable()
+    val photoBase64 = text("photo_base64").nullable()
     val threatLevel = varchar("threat_level", 20).nullable()
     val createdAt = datetime("created_at")
 }

@@ -134,4 +134,81 @@ class ActivityViewModelTest {
         assertTrue(remainingEvents.any { it.id == "old_preserved" })
         assertFalse(remainingEvents.any { it.id == "old_normal" })
     }
+
+    @Test
+    fun testClearSyncedEventsLogic() {
+        val syncedNormal = EventEntity(
+            id = "synced_1",
+            deviceId = "dev1",
+            type = "wrong_pin",
+            timestamp = System.currentTimeMillis(),
+            syncedAt = System.currentTimeMillis() - 1000L,
+            isPreserved = false
+        )
+
+        val syncedPreserved = EventEntity(
+            id = "synced_preserved",
+            deviceId = "dev1",
+            type = "tamper",
+            timestamp = System.currentTimeMillis(),
+            syncedAt = System.currentTimeMillis() - 1000L,
+            isPreserved = true
+        )
+
+        val unsyncedEvent = EventEntity(
+            id = "unsynced_1",
+            deviceId = "dev1",
+            type = "snatch",
+            timestamp = System.currentTimeMillis(),
+            syncedAt = null,
+            isPreserved = false
+        )
+
+        val events = listOf(syncedNormal, syncedPreserved, unsyncedEvent)
+
+        // Clear Synced Logic: DELETE WHERE syncedAt IS NOT NULL AND isPreserved = 0
+        val toDelete = events.filter { it.syncedAt != null && !it.isPreserved }
+        val remaining = events.filterNot { it.syncedAt != null && !it.isPreserved }
+
+        assertEquals(1, toDelete.size)
+        assertEquals("synced_1", toDelete[0].id)
+
+        assertEquals(2, remaining.size)
+        assertTrue(remaining.any { it.id == "synced_preserved" })
+        assertTrue(remaining.any { it.id == "unsynced_1" })
+    }
+
+    @Test
+    fun testMultiSelectToggleAndSelectAll() {
+        val id1 = "event_1"
+        val id2 = "event_2"
+        val id3 = "event_3"
+        val allIds = setOf(id1, id2, id3)
+
+        var selectedIds = mutableSetOf<String>()
+
+        // Toggle id1 on
+        if (selectedIds.contains(id1)) selectedIds.remove(id1) else selectedIds.add(id1)
+        assertTrue(selectedIds.contains(id1))
+        assertEquals(1, selectedIds.size)
+
+        // Select All
+        selectedIds = allIds.toMutableSet()
+        assertEquals(3, selectedIds.size)
+
+        // Deselect All
+        selectedIds.clear()
+        assertTrue(selectedIds.isEmpty())
+    }
+
+    @Test
+    fun testUnsyncedWarningDetection() {
+        val syncedEvent = EventEntity(id = "1", deviceId = "dev1", type = "wrong_pin", timestamp = 0L, syncedAt = 100L)
+        val unsyncedEvent = EventEntity(id = "2", deviceId = "dev1", type = "snatch", timestamp = 0L, syncedAt = null)
+
+        val selectedEvents = listOf(syncedEvent, unsyncedEvent)
+
+        val unsyncedCount = selectedEvents.count { it.syncedAt == null }
+        assertEquals(1, unsyncedCount)
+    }
 }

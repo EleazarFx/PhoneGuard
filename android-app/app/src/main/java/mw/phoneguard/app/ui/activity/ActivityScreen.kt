@@ -7,9 +7,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -65,17 +67,26 @@ fun ActivityScreen(
     val enlargedPhotoFile by viewModel.enlargedPhotoFile.collectAsState()
     val activeVideoFile by viewModel.activeVideoFile.collectAsState()
 
-    var isRefreshing by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
+    val isSelectionMode by viewModel.isSelectionMode.collectAsState()
+    val selectedEventIds by viewModel.selectedEventIds.collectAsState()
 
-    // Back handler for detail overlay, video player & enlarged photo modal
-    BackHandler(enabled = selectedEvent != null || enlargedPhotoFile != null || activeVideoFile != null) {
+    var isRefreshing by remember { mutableStateOf(false) }
+    var showClearSyncedDialog by remember { mutableStateOf(false) }
+    var showDeleteSelectedDialog by remember { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Back handler for detail overlay, video player, enlarged photo modal & selection mode
+    BackHandler(enabled = isSelectionMode || selectedEvent != null || enlargedPhotoFile != null || activeVideoFile != null) {
         if (activeVideoFile != null) {
             viewModel.closeVideo()
         } else if (enlargedPhotoFile != null) {
             viewModel.closeEnlargedPhoto()
         } else if (selectedEvent != null) {
             viewModel.selectEvent(null)
+        } else if (isSelectionMode) {
+            viewModel.exitSelectionMode()
         }
     }
 
@@ -109,18 +120,107 @@ fun ActivityScreen(
                             .padding(horizontal = 20.dp)
                     ) {
                         Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Activity Log",
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Chronological theft and tamper events",
-                            fontSize = 13.sp,
-                            color = TextMuted
-                        )
+
+                        // Header Bar / Selection Mode Bar
+                        if (isSelectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(PanelDark)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { viewModel.exitSelectionMode() }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = TextPrimary)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "${selectedEventIds.size} selected",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = {
+                                            if (selectedEventIds.size == filteredEvents.size && filteredEvents.isNotEmpty()) {
+                                                viewModel.deselectAll()
+                                            } else {
+                                                viewModel.selectAll()
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (selectedEventIds.size == filteredEvents.size && filteredEvents.isNotEmpty()) "Deselect All" else "Select All",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = GuardTeal
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { showDeleteSelectedDialog = true },
+                                        enabled = selectedEventIds.isNotEmpty()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete Selected",
+                                            tint = if (selectedEventIds.isNotEmpty()) AlertRed else TextFaint
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        "Activity Log",
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "Chronological theft and tamper events",
+                                        fontSize = 13.sp,
+                                        color = TextMuted
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val syncedCount = remember(allEvents) { allEvents.count { it.syncedAt != null && !it.isPreserved } }
+                                    if (syncedCount > 0) {
+                                        OutlinedButton(
+                                            onClick = { showClearSyncedDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GuardTeal),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, GuardTeal.copy(alpha = 0.6f)),
+                                            shape = RoundedCornerShape(16.dp)
+                                        ) {
+                                            Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Clear Synced", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = { viewModel.enterSelectionMode() }
+                                    ) {
+                                        Icon(Icons.Default.Checklist, contentDescription = "Select Events", tint = TextPrimary)
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(16.dp))
 
                         // 10c Filter Chips Bar
@@ -152,9 +252,23 @@ fun ActivityScreen(
                                         DateHeader(title = group.title)
                                     }
                                     items(group.events, key = { it.id }) { event ->
+                                        val isSelected = selectedEventIds.contains(event.id)
                                         EventCard(
                                             event = event,
-                                            onCardClick = { viewModel.selectEvent(event.id) },
+                                            isSelectionMode = isSelectionMode,
+                                            isSelected = isSelected,
+                                            onCardClick = {
+                                                if (isSelectionMode) {
+                                                    viewModel.toggleEventSelection(event.id)
+                                                } else {
+                                                    viewModel.selectEvent(event.id)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!isSelectionMode) {
+                                                    viewModel.enterSelectionMode(event.id)
+                                                }
+                                            },
                                             onPhotoClick = { photoFile -> viewModel.openEnlargedPhoto(photoFile) }
                                         )
                                     }
@@ -211,6 +325,38 @@ fun ActivityScreen(
             VideoPlayerDialog(
                 videoFile = file,
                 onDismiss = { viewModel.closeVideo() }
+            )
+        }
+
+        // Clear Synced Events Confirmation Dialog
+        if (showClearSyncedDialog) {
+            val syncedCount = remember(allEvents) { allEvents.count { it.syncedAt != null && !it.isPreserved } }
+            ClearSyncedConfirmationDialog(
+                syncedCount = syncedCount,
+                onConfirm = {
+                    showClearSyncedDialog = false
+                    viewModel.clearSyncedEvents { count ->
+                        Toast.makeText(context, "Cleared $count synced event(s)", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { showClearSyncedDialog = false }
+            )
+        }
+
+        // Delete Selected Events Confirmation Dialog
+        if (showDeleteSelectedDialog) {
+            val selectedEvents = remember(allEvents, selectedEventIds) {
+                allEvents.filter { selectedEventIds.contains(it.id) }
+            }
+            DeleteSelectedConfirmationDialog(
+                selectedEvents = selectedEvents,
+                onConfirm = {
+                    showDeleteSelectedDialog = false
+                    viewModel.deleteSelectedEvents { count ->
+                        Toast.makeText(context, "Deleted $count event(s)", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { showDeleteSelectedDialog = false }
             )
         }
     }
@@ -326,10 +472,14 @@ private fun EmptyStateView(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun EventCard(
     event: EventEntity,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
     onCardClick: () -> Unit,
+    onLongClick: () -> Unit,
     onPhotoClick: (File) -> Unit
 ) {
     val context = LocalContext.current
@@ -351,8 +501,11 @@ private fun EventCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onCardClick() },
-        colors = CardDefaults.cardColors(containerColor = PanelDark),
+            .combinedClickable(
+                onClick = onCardClick,
+                onLongClick = onLongClick
+            ),
+        colors = CardDefaults.cardColors(containerColor = if (isSelected) PanelLight else PanelDark),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -361,6 +514,19 @@ private fun EventCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isSelectionMode) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onCardClick() },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = GuardTeal,
+                        uncheckedColor = TextMuted,
+                        checkmarkColor = Color(0xFF0D1117)
+                    )
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+
             // 10f Thumbnail in List
             if (photoFile != null) {
                 AsyncImage(
@@ -369,7 +535,7 @@ private fun EventCard(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onPhotoClick(photoFile) },
+                        .clickable { if (isSelectionMode) onCardClick() else onPhotoClick(photoFile) },
                     contentScale = ContentScale.Crop
                 )
                 Spacer(Modifier.width(14.dp))
@@ -453,6 +619,13 @@ private fun EventCard(
                             fontWeight = FontWeight.Bold,
                             color = WarnAmber
                         )
+                    } else if (event.mediaSyncedAt != null) {
+                        Text(
+                            "BACKED UP",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GuardTeal
+                        )
                     } else {
                         Text(
                             "SYNCED",
@@ -465,6 +638,101 @@ private fun EventCard(
             }
         }
     }
+}
+
+@Composable
+private fun ClearSyncedConfirmationDialog(
+    syncedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clear Synced Events?", fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                "Are you sure you want to clear $syncedCount already synced event(s) from this device? " +
+                "Preserved events and unsynced events will be kept intact.",
+                fontSize = 14.sp
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = GuardTeal, contentColor = Color(0xFF0D1117))
+            ) {
+                Text("Clear", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextMuted)
+            }
+        },
+        containerColor = PanelDark,
+        titleContentColor = TextPrimary,
+        textContentColor = TextMuted
+    )
+}
+
+@Composable
+private fun DeleteSelectedConfirmationDialog(
+    selectedEvents: List<EventEntity>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val unsyncedCount = remember(selectedEvents) { selectedEvents.count { it.syncedAt == null } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete Selected Events?", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Are you sure you want to delete ${selectedEvents.size} selected event(s)?",
+                    fontSize = 14.sp,
+                    color = TextMuted
+                )
+                if (unsyncedCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(AlertRed.copy(alpha = 0.15f))
+                            .border(1.dp, AlertRed.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                            .padding(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = AlertRed, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Warning: $unsyncedCount of the selected events have NOT been synced to the server yet. Deleting them now will permanently remove this evidence.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AlertRed
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = Color.White)
+            ) {
+                Text(if (unsyncedCount > 0) "Delete Permanently" else "Delete", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextMuted)
+            }
+        },
+        containerColor = PanelDark,
+        titleContentColor = TextPrimary,
+        textContentColor = TextMuted
+    )
 }
 
 @Composable

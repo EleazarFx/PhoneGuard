@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [EventEntity::class, ContactEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class PhoneGuardDatabase : RoomDatabase() {

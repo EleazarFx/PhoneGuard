@@ -28,6 +28,7 @@ data class EventEntity(
     val videoSha256: String? = null,
     val clientSeq: Long? = null,
     val syncedAt: Long? = null,           // null = not yet synced; non-null = synced to server at this time
+    val mediaSyncedAt: Long? = null,      // null = photo/video media not yet uploaded; non-null = uploaded to server
     val isPreserved: Boolean = false,     // exempt from 30-day auto-purge
     val isDismissed: Boolean = false      // marked "Not a threat" by user
 )

@@ -49,4 +49,20 @@ interface EventDao {
     /** Update device ID for all pending unsynced events if device was re-registered. */
     @Query("UPDATE events SET deviceId = :newDeviceId WHERE syncedAt IS NULL")
     suspend fun updateUnsyncedDeviceId(newDeviceId: String): Int
+
+    /** Mark media as synced for an event. */
+    @Query("UPDATE events SET mediaSyncedAt = :mediaSyncedAt WHERE id = :id")
+    suspend fun markMediaSynced(id: String, mediaSyncedAt: Long): Int
+
+    /** Delete events by IDs. */
+    @Query("DELETE FROM events WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>): Int
+
+    /** Get non-preserved synced event IDs. */
+    @Query("SELECT id FROM events WHERE syncedAt IS NOT NULL AND isPreserved = 0")
+    suspend fun getSyncedUnpreservedIds(): List<String>
+
+    /** Delete non-preserved synced events. */
+    @Query("DELETE FROM events WHERE syncedAt IS NOT NULL AND isPreserved = 0")
+    suspend fun deleteSyncedUnpreserved(): Int
 }

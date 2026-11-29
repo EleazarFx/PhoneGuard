@@ -52,6 +52,7 @@ class DeviceApi(private val context: android.content.Context? = null) {
         deviceToken: String,
         deviceId: String,
         event: mw.phoneguard.app.data.local.EventEntity,
+        photoBase64: String? = null,
         silentEmailAlert: Boolean? = null
     ): ApiResult<Unit> {
         return try {
@@ -68,6 +69,7 @@ class DeviceApi(private val context: android.content.Context? = null) {
                         captureStatus = event.captureStatus,
                         photoSha256 = event.photoSha256,
                         videoSha256 = event.videoSha256,
+                        photoBase64 = photoBase64,
                         clientSeq = event.clientSeq,
                         silentEmailAlert = silentEmailAlert
                     )

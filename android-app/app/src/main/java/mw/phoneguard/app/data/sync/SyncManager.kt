@@ -12,7 +12,7 @@ import mw.phoneguard.app.data.local.PhoneGuardDatabase
 import mw.phoneguard.app.data.storage.TokenStore
 import mw.phoneguard.app.services.ServiceLogger
 
-class SyncManager(context: Context) {
+class SyncManager(private val context: Context) {
 
     private val db = PhoneGuardDatabase.get(context.applicationContext)
     private val tokenStore = TokenStore.get(context.applicationContext)
@@ -146,11 +146,24 @@ class SyncManager(context: Context) {
                 ServiceLogger.log(TAG, "Silent email alert requested for event: ${eventToSync.type}")
             }
 
-            when (val result = deviceApi.postEvent(currentDeviceToken, currentDeviceId, eventToSync, silentEmailAlert = if (shouldSendSilentEmail) true else null)) {
+            val photoFile = java.io.File(context.filesDir, "captures/${eventToSync.id}.jpg")
+            val photoBase64 = if (photoFile.exists() && photoFile.length() > 0 && photoFile.length() < 2 * 1024 * 1024) {
+                try {
+                    val bytes = photoFile.readBytes()
+                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+
+            when (val result = deviceApi.postEvent(currentDeviceToken, currentDeviceId, eventToSync, photoBase64 = photoBase64, silentEmailAlert = if (shouldSendSilentEmail) true else null)) {
                 is ApiResult.Success -> {
                     val now = System.currentTimeMillis()
                     db.eventDao().markSynced(eventToSync.id, now)
-                    Log.d(TAG, "✅ Synced event ${eventToSync.id} (${eventToSync.type}) [silentEmail=$shouldSendSilentEmail]")
+                    if (photoBase64 != null || photoFile.exists()) {
+                        db.eventDao().markMediaSynced(eventToSync.id, now)
+                    }
+                    Log.d(TAG, "✅ Synced event ${eventToSync.id} (${eventToSync.type}) [silentEmail=$shouldSendSilentEmail, hasPhoto=${photoBase64 != null}]")
                 }
                 is ApiResult.Failure -> {
                     Log.e(TAG, "❌ Failed to sync event ${eventToSync.id}: ${result.message}")
@@ -162,10 +175,13 @@ class SyncManager(context: Context) {
                             currentDeviceId = reReg.first
                             currentDeviceToken = reReg.second
                             val retryEvent = eventToSync.copy(deviceId = currentDeviceId)
-                            val retryResult = deviceApi.postEvent(currentDeviceToken, currentDeviceId, retryEvent, silentEmailAlert = if (shouldSendSilentEmail) true else null)
+                            val retryResult = deviceApi.postEvent(currentDeviceToken, currentDeviceId, retryEvent, photoBase64 = photoBase64, silentEmailAlert = if (shouldSendSilentEmail) true else null)
                             if (retryResult is ApiResult.Success) {
                                 val now = System.currentTimeMillis()
                                 db.eventDao().markSynced(retryEvent.id, now)
+                                if (photoBase64 != null || photoFile.exists()) {
+                                    db.eventDao().markMediaSynced(retryEvent.id, now)
+                                }
                                 Log.d(TAG, "✅ Synced event ${retryEvent.id} (${retryEvent.type}) after re-registration [silentEmail=$shouldSendSilentEmail]")
                                 continue
                             }

@@ -5,12 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import mw.phoneguard.app.data.local.EventEntity
-import mw.phoneguard.app.data.local.PhoneGuardDatabase
 import mw.phoneguard.app.data.storage.TokenStore
 
 /**
@@ -28,7 +22,6 @@ import mw.phoneguard.app.data.storage.TokenStore
 class ScreenStateReceiver : BroadcastReceiver() {
 
     private val TAG = "PhoneGuardScreenState"
-    private val LOCKOUT_THRESHOLD_MS = 30_000L
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -93,43 +86,12 @@ class ScreenStateReceiver : BroadcastReceiver() {
 
     private fun handleUnlockDelay(context: Context) {
         val store = TokenStore.get(context.applicationContext)
-        val deviceId = store.getDeviceId() ?: return
-
+        store.resetPinFailedAttempts()
         val lockTime = store.getLockTime()
-        if (lockTime == 0L) return
-
-        val elapsed = System.currentTimeMillis() - lockTime
-        Log.i(TAG, "Time from lock to unlock: ${elapsed}ms")
-        store.clearLockTime()
-
-        if (elapsed < LOCKOUT_THRESHOLD_MS) {
-            Log.d(TAG, "Normal unlock — no event")
-            return
-        }
-
-        Log.w(TAG, "!!! PROBABLE FAILED-ATTEMPT LOCKOUT DETECTED (${elapsed}ms) !!!")
-        queueEvent(context, deviceId, "wrong_pin")
-    }
-
-    private fun queueEvent(context: Context, deviceId: String, type: String) {
-        val app = context.applicationContext as? mw.phoneguard.app.PhoneGuardApplication
-        val scope = app?.appScope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        scope.launch {
-            try {
-                val db = PhoneGuardDatabase.get(context.applicationContext)
-                var event = EventEntity(
-                    deviceId = deviceId,
-                    type = type,
-                    timestamp = System.currentTimeMillis(),
-                    captureStatus = "pending_capture",
-                    clientSeq = System.nanoTime()
-                )
-                event = EvidenceCapturer(context.applicationContext).captureAndAttachEvidence(event)
-                db.eventDao().upsert(event)
-                Log.i(TAG, "$type event queued with evidence: ${event.id}")
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to queue event", e)
-            }
+        if (lockTime != 0L) {
+            val elapsed = System.currentTimeMillis() - lockTime
+            Log.d(TAG, "Device unlocked after ${elapsed}ms")
+            store.clearLockTime()
         }
     }
 }

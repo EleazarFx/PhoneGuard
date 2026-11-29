@@ -220,12 +220,6 @@ fun PhoneGuardApp(
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         },
-                        onTestDecoyShutdown = {
-                            val intent = Intent(context, mw.phoneguard.app.services.DecoyShutdownActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
-                        },
                         onLogout = {
                             authViewModel.logout()
                         },

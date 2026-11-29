@@ -144,6 +144,7 @@ class DeviceService {
                 it[captureStatus] = req.captureStatus
                 it[photoSha256] = req.photoSha256
                 it[videoSha256] = req.videoSha256
+                it[photoBase64] = req.photoBase64
                 it[Events.threatLevel] = threatLevel
                 it[createdAt] = now
             }
@@ -216,6 +217,7 @@ class DeviceService {
                 captureStatus = req.captureStatus,
                 photoSha256 = req.photoSha256,
                 videoSha256 = req.videoSha256,
+                photoBase64 = req.photoBase64,
                 threatLevel = threatLevel
             )
         }
@@ -316,6 +318,7 @@ class DeviceService {
                         captureStatus = row[Events.captureStatus],
                         photoSha256 = row[Events.photoSha256],
                         videoSha256 = row[Events.videoSha256],
+                        photoBase64 = row[Events.photoBase64],
                         threatLevel = row[Events.threatLevel]
                     )
                 }

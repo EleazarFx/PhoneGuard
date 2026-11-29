@@ -13,6 +13,7 @@ data class PostEventRequest(
     val captureStatus: String? = null,
     val photoSha256: String? = null,
     val videoSha256: String? = null,
+    val photoBase64: String? = null,
     val clientSeq: Long? = null,
     val silentEmailAlert: Boolean? = null
 )
@@ -30,6 +31,7 @@ data class EventSummary(
     val captureStatus: String?,
     val photoSha256: String?,
     val videoSha256: String? = null,
+    val photoBase64: String? = null,
     val threatLevel: String?
 )
 

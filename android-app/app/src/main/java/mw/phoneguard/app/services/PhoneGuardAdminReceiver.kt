@@ -1,6 +1,7 @@
 package mw.phoneguard.app.services
 
 import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -27,18 +28,34 @@ class PhoneGuardAdminReceiver : DeviceAdminReceiver() {
         Log.i(TAG, "Device admin ENABLED")
         val tokenStore = TokenStore.get(context.applicationContext)
         tokenStore.resetTamperCount()
+        tokenStore.resetPinFailedAttempts()
     }
 
     override fun onPasswordFailed(context: Context, intent: Intent) {
         super.onPasswordFailed(context, intent)
-        Log.w(TAG, "!!! WRONG LOCK-SCREEN PIN DETECTED !!!")
-        queueWrongPinEvent(context)
-        PhoneGuardService.triggerDecoy(context)
+        val tokenStore = TokenStore.get(context.applicationContext)
+        val localAttempts = tokenStore.incrementPinFailedAttempts()
+
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        val systemAttempts = dpm?.currentFailedPasswordAttempts ?: 0
+        val totalAttempts = maxOf(localAttempts, systemAttempts)
+
+        Log.w(TAG, "!!! LOCK-SCREEN PASSWORD FAILED (Attempt $totalAttempts) !!!")
+
+        if (totalAttempts >= 2) {
+            Log.w(TAG, "!!! WRONG LOCK-SCREEN PIN THRESHOLD REACHED ($totalAttempts attempts) — TRIGGERING ALERT !!!")
+            queueWrongPinEvent(context)
+            PhoneGuardService.triggerDecoy(context)
+        } else {
+            Log.i(TAG, "Lock-screen password failed 1 time (below threshold of 2 attempts) — ignoring premature/partial attempt")
+        }
     }
 
     override fun onPasswordSucceeded(context: Context, intent: Intent) {
         super.onPasswordSucceeded(context, intent)
-        Log.d(TAG, "Correct PIN entered")
+        Log.d(TAG, "Correct PIN entered — resetting failed attempt counter")
+        val tokenStore = TokenStore.get(context.applicationContext)
+        tokenStore.resetPinFailedAttempts()
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
