@@ -181,7 +181,7 @@ fun ActivityScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         "Activity Log",
                                         fontSize = 28.sp,
@@ -192,36 +192,77 @@ fun ActivityScreen(
                                     Text(
                                         "Chronological theft and tamper events",
                                         fontSize = 13.sp,
-                                        color = TextMuted
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    val syncedCount = remember(allEvents) { allEvents.count { it.syncedAt != null && !it.isPreserved } }
-                                    if (syncedCount > 0) {
-                                        OutlinedButton(
-                                            onClick = { showClearSyncedDialog = true },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GuardTeal),
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, GuardTeal.copy(alpha = 0.6f)),
-                                            shape = RoundedCornerShape(16.dp)
-                                        ) {
-                                            Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Clear Synced", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
+                                Spacer(Modifier.width(12.dp))
 
-                                    IconButton(
-                                        onClick = { viewModel.enterSelectionMode() }
-                                    ) {
-                                        Icon(Icons.Default.Checklist, contentDescription = "Select Events", tint = TextPrimary)
-                                    }
+                                IconButton(
+                                    onClick = { viewModel.enterSelectionMode() },
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(PanelDark)
+                                        .border(1.dp, LineColor, RoundedCornerShape(12.dp))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Checklist,
+                                        contentDescription = "Select Events",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
                                 }
                             }
                         }
 
                         Spacer(Modifier.height(16.dp))
+
+                        // Quick "Clear Synced" Action Banner
+                        val syncedCount = remember(allEvents) { allEvents.count { it.syncedAt != null && !it.isPreserved } }
+                        if (syncedCount > 0 && !isSelectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PanelDark)
+                                    .border(1.dp, GuardTeal.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                    .clickable { showClearSyncedDialog = true }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CleaningServices,
+                                        contentDescription = null,
+                                        tint = GuardTeal,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        "$syncedCount synced event(s) can be cleared",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Clear Now",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GuardTeal
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
 
                         // 10c Filter Chips Bar
                         FilterChipRow(

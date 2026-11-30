@@ -38,7 +38,9 @@ class ContactsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             contactDao.observeAll().collect { entities ->
                 _uiState.value = _uiState.value.copy(contacts = entities)
-                tokenStore.saveTrustedContacts(entities.map { it.name to it.phone })
+                if (entities.isNotEmpty()) {
+                    tokenStore.saveTrustedContacts(entities.map { it.name to it.phone })
+                }
             }
         }
         refresh()
@@ -85,33 +87,51 @@ class ContactsViewModel(application: Application) : AndroidViewModel(application
             if (result.isSuccess) {
                 val dtos = result.getOrDefault(emptyList())
                 val now = System.currentTimeMillis()
-                val remoteEntities = dtos.map { dto ->
-                    ContactEntity(
-                        id = dto.id,
-                        name = dto.name,
-                        phone = dto.phone,
-                        email = dto.email,
-                        createdAt = dto.createdAt,
-                        lastSyncedTimestamp = now
-                    )
-                }
-
-                if (remoteEntities.isNotEmpty()) {
+                if (dtos.isNotEmpty()) {
+                    val remoteEntities = dtos.map { dto ->
+                        ContactEntity(
+                            id = dto.id,
+                            name = dto.name,
+                            phone = dto.phone,
+                            email = dto.email,
+                            createdAt = dto.createdAt,
+                            lastSyncedTimestamp = now
+                        )
+                    }
                     contactDao.insertAll(remoteEntities)
-                    val remoteIds = remoteEntities.map { it.id }
-                    contactDao.deleteSyncedNotIn(remoteIds)
-                } else {
-                    contactDao.deleteSyncedAll()
                 }
 
-                val updatedEntities = contactDao.getAll()
+                var updatedEntities = contactDao.getAll()
+                if (updatedEntities.isEmpty()) {
+                    val cachedContacts = tokenStore.getTrustedContacts()
+                    if (cachedContacts.isNotEmpty()) {
+                        val restored = cachedContacts.map { (name, phone) ->
+                            ContactEntity(
+                                id = java.util.UUID.randomUUID().toString(),
+                                name = name,
+                                phone = phone,
+                                createdAt = now.toString(),
+                                lastSyncedTimestamp = 0L
+                            )
+                        }
+                        contactDao.insertAll(restored)
+                        updatedEntities = contactDao.getAll()
+                    }
+                }
+
                 tokenStore.saveTrustedContacts(updatedEntities.map { it.name to it.phone })
                 val lastSync = contactDao.getLastSyncedTime() ?: now
+                val hasUnsynced = updatedEntities.any { it.lastSyncedTimestamp == 0L }
+                val syncText = when {
+                    hasUnsynced -> "Pending sync"
+                    lastSync > 0L -> formatTimestamp(lastSync)
+                    else -> "Never"
+                }
                 _uiState.value = _uiState.value.copy(
                     contacts = updatedEntities,
                     isLoading = false,
                     isOffline = false,
-                    lastSyncedText = formatTimestamp(lastSync),
+                    lastSyncedText = syncText,
                     errorMessage = null
                 )
             } else {
@@ -220,16 +240,13 @@ class ContactsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val token = tokenStore.getUserAccessToken()
             if (token != null) {
-                val result = contactApi.deleteContact(token, contactId)
-                if (result.isSuccess) {
-                    contactDao.deleteById(contactId)
-                    refresh()
-                } else {
-                    contactDao.deleteById(contactId)
-                    refresh()
-                }
+                contactApi.deleteContact(token, contactId)
+            }
+            contactDao.deleteById(contactId)
+            tokenStore.saveTrustedContacts(contactDao.getAll().map { it.name to it.phone })
+            if (token != null) {
+                refresh()
             } else {
-                contactDao.deleteById(contactId)
                 loadLocalState(isOfflineMode = true)
             }
         }
