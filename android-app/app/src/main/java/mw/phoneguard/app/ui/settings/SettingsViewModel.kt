@@ -146,6 +146,27 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             imei2 = imei2,
             imei = imei1
         )
+        viewModelScope.launch {
+            try {
+                val userToken = tokenStore.getUserAccessToken()
+                if (userToken != null) {
+                    val deviceName = android.os.Build.MODEL ?: "Android Device"
+                    val deviceApi = mw.phoneguard.app.data.api.DeviceApi(getApplication())
+                    val regResult = deviceApi.register(
+                        userAccessToken = userToken,
+                        deviceName = deviceName,
+                        model = android.os.Build.MODEL,
+                        imei1 = imei1,
+                        imei2 = imei2
+                    )
+                    if (regResult is mw.phoneguard.app.data.api.ApiResult.Success) {
+                        tokenStore.saveDeviceIdentity(regResult.value.deviceId, regResult.value.deviceToken)
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SettingsViewModel", "Failed to update IMEIs on server: ${e.message}")
+            }
+        }
     }
 
     fun saveImei(imei: String) {

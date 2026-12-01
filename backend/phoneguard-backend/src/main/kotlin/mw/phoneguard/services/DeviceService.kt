@@ -42,6 +42,24 @@ class DeviceService {
                 return@transaction null
             }
 
+            val existing = Devices.selectAll().where { (Devices.userId eq ownerUuid) and (Devices.deviceName eq req.deviceName) }.firstOrNull()
+            if (existing != null) {
+                val existingId = existing[Devices.id].value
+                Devices.update({ Devices.id eq existingId }) {
+                    it[model] = req.model
+                    if (!req.imei1.isNullOrBlank()) it[imei1] = req.imei1
+                    if (!req.imei2.isNullOrBlank()) it[imei2] = req.imei2
+                }
+                return@transaction DeviceSummary(
+                    id = existingId.toString(),
+                    deviceName = req.deviceName,
+                    model = req.model,
+                    status = existing[Devices.status],
+                    lastSeen = existing[Devices.lastSeen]?.toString(),
+                    lastBattery = existing[Devices.lastBattery]
+                )
+            }
+
             val newId = UUID.randomUUID()
             val now = LocalDateTime.now()
 
@@ -151,10 +169,14 @@ class DeviceService {
 
             var ownerEmail: String? = null
             var deviceName = "Android Device"
+            var deviceImei1: String? = req.imei1
+            var deviceImei2: String? = req.imei2
             try {
                 val deviceRow = Devices.selectAll().where { Devices.id eq deviceUuid }.singleOrNull()
                 if (deviceRow != null) {
                     deviceName = deviceRow[Devices.deviceName]
+                    if (deviceImei1.isNullOrBlank()) deviceImei1 = deviceRow[Devices.imei1]
+                    if (deviceImei2.isNullOrBlank()) deviceImei2 = deviceRow[Devices.imei2]
                     val ownerUserId = deviceRow[Devices.userId].value
                     val userRow = Users.selectAll().where { Users.id eq ownerUserId }.singleOrNull()
                     ownerEmail = userRow?.get(Users.email)
@@ -188,6 +210,8 @@ class DeviceService {
                 if (shouldSendEmail) {
                     val emailTo = ownerEmail
                     val dName = deviceName
+                    val finalImei1 = deviceImei1
+                    val finalImei2 = deviceImei2
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             emailService.sendSecurityAlert(
@@ -196,7 +220,9 @@ class DeviceService {
                                 eventType = req.type,
                                 timestamp = req.timestamp,
                                 lat = req.lat,
-                                lng = req.lng
+                                lng = req.lng,
+                                imei1 = finalImei1,
+                                imei2 = finalImei2
                             )
                         } catch (e: Exception) {
                             println("[BACKEND EMAIL ALERT ERROR] Failed sending alert email to $emailTo: ${e.message}")

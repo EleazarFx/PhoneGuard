@@ -1166,6 +1166,19 @@ private fun EventDetailScreen(
                         Text(event.captureStatus, fontSize = 13.sp, color = TextPrimary)
                     }
                 }
+
+                // Device IMEI
+                val tokenStore = remember { mw.phoneguard.app.data.storage.TokenStore.get(context) }
+                val formattedImei = remember { tokenStore.getFormattedImeiString() }
+                if (!formattedImei.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Device IMEI", fontSize = 13.sp, color = TextMuted)
+                        Text(formattedImei, fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             // Action Buttons (10b: "Preserve" & "Not a threat")

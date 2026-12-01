@@ -58,9 +58,20 @@ object AdaptiveLocationManager {
     private const val NORMAL_MIN_DISTANCE_METERS = 100.0f
     private const val HIGH_ALERT_MIN_DISTANCE_METERS = 15.0f
     private const val MAX_STATIONARY_SUPPRESS_TIME_MS = 5 * 60 * 1000L // 5 minutes
+    private const val MAX_STALE_LOCATION_AGE_MS = 60 * 1000L // 60 seconds
 
     private val lastReportedLocation = AtomicReference<Location?>(null)
     private var lastReportedTimeMs = 0L
+
+    fun isFreshLocation(location: Location?, maxAgeMs: Long = MAX_STALE_LOCATION_AGE_MS): Boolean {
+        if (location == null) return false
+        val ageMs = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            (android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+        } else {
+            System.currentTimeMillis() - location.time
+        }
+        return ageMs in 0..maxAgeMs
+    }
 
     fun hasLocationPermissions(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -122,15 +133,7 @@ object AdaptiveLocationManager {
             return@withContext null
         }
 
-        // 1. FAST CHECK: Immediate cached system location (0ms wait)
-        val legacyCached = fallbackLocationManager(context)
-        if (legacyCached != null) {
-            Log.i(TAG, "Fast check: Acquired legacy cached location: lat=${legacyCached.latitude}, lng=${legacyCached.longitude}, provider=${legacyCached.provider}")
-            updateLastReported(legacyCached, context)
-            return@withContext legacyCached
-        }
-
-        // 2. FusedLocationProviderClient Last Known Location (Fast)
+        // 1. FAST FRESHNESS CHECK: Check Fused lastLocation & legacy cached location if fresh (< 60s)
         val fusedClient: FusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(context)
         val lastFused = try {
             withTimeoutOrNull(2000L) {
@@ -141,13 +144,18 @@ object AdaptiveLocationManager {
             null
         }
 
-        if (lastFused != null) {
-            Log.d(TAG, "Acquired last known Fused Location: lat=${lastFused.latitude}, lng=${lastFused.longitude}")
-            updateLastReported(lastFused, context)
+        if (lastFused != null && isFreshLocation(lastFused)) {
+            Log.d(TAG, "Acquired fresh last known Fused Location: lat=${lastFused.latitude}, lng=${lastFused.longitude}, acc=${lastFused.accuracy}m")
             return@withContext lastFused
         }
 
-        // 3. FusedLocationProviderClient Current Location (6s timeout)
+        val legacyCached = fallbackLocationManager(context)
+        if (legacyCached != null && isFreshLocation(legacyCached)) {
+            Log.i(TAG, "Acquired fresh legacy cached location: lat=${legacyCached.latitude}, lng=${legacyCached.longitude}, provider=${legacyCached.provider}")
+            return@withContext legacyCached
+        }
+
+        // 2. ACTIVE FRESH LOCATION FIX (Fused getCurrentLocation with 6s timeout)
         val cancellationSource = CancellationTokenSource()
         val fusedLocation = try {
             withTimeoutOrNull(6000L) {
@@ -159,41 +167,47 @@ object AdaptiveLocationManager {
         }
 
         if (fusedLocation != null) {
-            Log.d(TAG, "Acquired Fused Location: lat=${fusedLocation.latitude}, lng=${fusedLocation.longitude}, acc=${fusedLocation.accuracy}m (mode=${mode.name})")
-            updateLastReported(fusedLocation, context)
+            Log.d(TAG, "Acquired fresh Fused Location: lat=${fusedLocation.latitude}, lng=${fusedLocation.longitude}, acc=${fusedLocation.accuracy}m (mode=${mode.name})")
             return@withContext fusedLocation
         }
 
-        // 4. Force Active Fused Fix (6s timeout)
+        // 3. FORCE ACTIVE FUSED FIX (6s timeout)
         val activeFusedLoc = forceActiveLocationFix(context, mode)
         if (activeFusedLoc != null) {
             Log.i(TAG, "Acquired active Fused Location fix: lat=${activeFusedLoc.latitude}, lng=${activeFusedLoc.longitude}")
-            updateLastReported(activeFusedLoc, context)
             return@withContext activeFusedLoc
         }
 
-        // 5. System LocationManager Multi-Provider Active Update (15s timeout for budget chipsets)
-        Log.i(TAG, "Fused location unavailable. Starting 15s multi-provider active update on system LocationManager...")
-        val multiProviderLoc = requestMultiProviderActiveLocation(context, timeoutMs = 15000L)
+        // 4. SYSTEM LocationManager MULTI-PROVIDER ACTIVE UPDATE (10s timeout)
+        Log.i(TAG, "Fused location unavailable. Starting 10s multi-provider active update on system LocationManager...")
+        val multiProviderLoc = requestMultiProviderActiveLocation(context, timeoutMs = 10000L)
         if (multiProviderLoc != null) {
             Log.i(TAG, "Acquired fresh location from multi-provider active update: lat=${multiProviderLoc.latitude}, lng=${multiProviderLoc.longitude}, provider=${multiProviderLoc.provider}")
-            updateLastReported(multiProviderLoc, context)
             return@withContext multiProviderLoc
         }
 
-        // 6. Memory / Persistent Storage Fallback
+        // 5. STALE FALLBACK: Accept non-fresh last fused or legacy cached if available
+        if (lastFused != null) {
+            Log.i(TAG, "Using last known fused location as fallback (stale): lat=${lastFused.latitude}, lng=${lastFused.longitude}")
+            return@withContext lastFused
+        }
+        if (legacyCached != null) {
+            Log.i(TAG, "Using legacy cached location as fallback (stale): lat=${legacyCached.latitude}, lng=${legacyCached.longitude}")
+            return@withContext legacyCached
+        }
+
+        // 6. MEMORY / PERSISTENT STORAGE FALLBACK
         val cachedLoc = getCachedOrStoredLocation(context)
         if (cachedLoc != null) {
             Log.i(TAG, "Using cached/persistent fallback location: lat=${cachedLoc.latitude}, lng=${cachedLoc.longitude}")
-            updateLastReported(cachedLoc, context)
             return@withContext cachedLoc
         }
 
-        Log.w(TAG, "Adaptive location unavailable: No GPS/Network fix or cached location found after full multi-provider search.")
+        Log.w(TAG, "Adaptive location unavailable: No GPS/Network fix or cached location found after full search.")
         return@withContext null
     }
 
-    fun fetchLocationBlocking(context: Context, timeoutMs: Long = 18000L): Location? {
+    fun fetchLocationBlocking(context: Context, timeoutMs: Long = 5000L): Location? {
         return try {
             runBlocking {
                 withTimeoutOrNull(timeoutMs) {
@@ -287,7 +301,6 @@ object AdaptiveLocationManager {
             val best = listOfNotNull(gpsLoc, netLoc, passLoc).minByOrNull { it.accuracy }
             if (best != null) {
                 Log.i(TAG, "Using legacy LocationManager location: lat=${best.latitude}, lng=${best.longitude}, provider=${best.provider}")
-                updateLastReported(best, context)
             }
             best
         } catch (e: Exception) {

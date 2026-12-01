@@ -156,7 +156,18 @@ class SyncManager(private val context: Context) {
                 }
             } else null
 
-            when (val result = deviceApi.postEvent(currentDeviceToken, currentDeviceId, eventToSync, photoBase64 = photoBase64, silentEmailAlert = if (shouldSendSilentEmail) true else null)) {
+            val imei1 = tokenStore.getImei1()
+            val imei2 = tokenStore.getImei2()
+
+            when (val result = deviceApi.postEvent(
+                currentDeviceToken,
+                currentDeviceId,
+                eventToSync,
+                photoBase64 = photoBase64,
+                silentEmailAlert = if (shouldSendSilentEmail) true else null,
+                imei1 = imei1,
+                imei2 = imei2
+            )) {
                 is ApiResult.Success -> {
                     val now = System.currentTimeMillis()
                     db.eventDao().markSynced(eventToSync.id, now)
@@ -175,7 +186,15 @@ class SyncManager(private val context: Context) {
                             currentDeviceId = reReg.first
                             currentDeviceToken = reReg.second
                             val retryEvent = eventToSync.copy(deviceId = currentDeviceId)
-                            val retryResult = deviceApi.postEvent(currentDeviceToken, currentDeviceId, retryEvent, photoBase64 = photoBase64, silentEmailAlert = if (shouldSendSilentEmail) true else null)
+                            val retryResult = deviceApi.postEvent(
+                                currentDeviceToken,
+                                currentDeviceId,
+                                retryEvent,
+                                photoBase64 = photoBase64,
+                                silentEmailAlert = if (shouldSendSilentEmail) true else null,
+                                imei1 = imei1,
+                                imei2 = imei2
+                            )
                             if (retryResult is ApiResult.Success) {
                                 val now = System.currentTimeMillis()
                                 db.eventDao().markSynced(retryEvent.id, now)

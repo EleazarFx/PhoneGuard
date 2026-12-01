@@ -53,7 +53,9 @@ class DeviceApi(private val context: android.content.Context? = null) {
         deviceId: String,
         event: mw.phoneguard.app.data.local.EventEntity,
         photoBase64: String? = null,
-        silentEmailAlert: Boolean? = null
+        silentEmailAlert: Boolean? = null,
+        imei1: String? = null,
+        imei2: String? = null
     ): ApiResult<Unit> {
         return try {
             val response: HttpResponse = client.post("${ApiClient.BASE_URL}/device/$deviceId/events") {
@@ -71,7 +73,9 @@ class DeviceApi(private val context: android.content.Context? = null) {
                         videoSha256 = event.videoSha256,
                         photoBase64 = photoBase64,
                         clientSeq = event.clientSeq,
-                        silentEmailAlert = silentEmailAlert
+                        silentEmailAlert = silentEmailAlert,
+                        imei1 = imei1,
+                        imei2 = imei2
                     )
                 )
             }

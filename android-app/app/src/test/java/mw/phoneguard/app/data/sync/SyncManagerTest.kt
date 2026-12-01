@@ -45,10 +45,14 @@ class SyncManagerTest {
         val request = PostEventRequest(
             type = "sim_change",
             timestamp = System.currentTimeMillis(),
-            silentEmailAlert = true
+            silentEmailAlert = true,
+            imei1 = "354928104820193",
+            imei2 = "354928104820194"
         )
 
         assertEquals("sim_change", request.type)
         assertEquals(true, request.silentEmailAlert)
+        assertEquals("354928104820193", request.imei1)
+        assertEquals("354928104820194", request.imei2)
     }
 }

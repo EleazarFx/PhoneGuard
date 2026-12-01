@@ -245,6 +245,23 @@ class SnatchGuard(
                 event = EvidenceCapturer(context.applicationContext).captureAndAttachEvidence(event)
                 db.eventDao().upsert(event)
                 Log.i(TAG, "$type event queued with evidence: ${event.id}${if (forceHighThreat) " (High threat)" else ""}")
+
+                val syncManager = mw.phoneguard.app.data.sync.SyncManager(context.applicationContext)
+                syncManager.syncPendingEvents()
+
+                if (type == "snatch") {
+                    try {
+                        val timeStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+                        val imeiPart = store.getImeiPart()
+                        val deviceName = "${android.os.Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }} ${android.os.Build.MODEL}"
+                        val location = LocationHelper.getLastKnownLocation(context.applicationContext)
+                        val mapsLink = LocationHelper.formatMapsUrl(location)
+                        val smsMessage = "[PhoneGuard] ALERT: Snatch theft detected! Device: $deviceName.$imeiPart Time: $timeStr. Location: $mapsLink"
+                        SmsSender.sendAlertToTrustedContacts(context.applicationContext, smsMessage, bypassRateLimit = true)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to send emergency snatch SMS alert", e)
+                    }
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to queue $type event", e)
             }

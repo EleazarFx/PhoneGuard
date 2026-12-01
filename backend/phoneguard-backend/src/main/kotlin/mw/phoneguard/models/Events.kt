@@ -15,7 +15,9 @@ data class PostEventRequest(
     val videoSha256: String? = null,
     val photoBase64: String? = null,
     val clientSeq: Long? = null,
-    val silentEmailAlert: Boolean? = null
+    val silentEmailAlert: Boolean? = null,
+    val imei1: String? = null,
+    val imei2: String? = null
 )
 
 @Serializable

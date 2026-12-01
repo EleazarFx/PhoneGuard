@@ -209,6 +209,23 @@ class TokenStore private constructor(context: Context) {
 
     fun getImei1(): String? = prefs.getString(KEY_DEVICE_IMEI_1, null) ?: prefs.getString(KEY_DEVICE_IMEI, null)
     fun getImei2(): String? = prefs.getString(KEY_DEVICE_IMEI_2, null)
+
+    fun getFormattedImeiString(): String? {
+        val imei1 = getImei1()
+        val imei2 = getImei2()
+        return when {
+            !imei1.isNullOrBlank() && !imei2.isNullOrBlank() -> "IMEI1:$imei1 IMEI2:$imei2"
+            !imei1.isNullOrBlank() -> "IMEI:$imei1"
+            !imei2.isNullOrBlank() -> "IMEI:$imei2"
+            else -> null
+        }
+    }
+
+    fun getImeiPart(prefix: String = " ", suffix: String = "."): String {
+        val imeiStr = getFormattedImeiString()
+        return if (imeiStr != null) "$prefix$imeiStr$suffix" else ""
+    }
+
     fun saveImeis(imei1: String, imei2: String) {
         prefs.edit()
             .putString(KEY_DEVICE_IMEI_1, imei1)

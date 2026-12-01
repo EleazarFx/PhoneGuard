@@ -86,7 +86,9 @@ class EmailService(config: ApplicationConfig) {
         eventType: String,
         timestamp: Long,
         lat: Double? = null,
-        lng: Double? = null
+        lng: Double? = null,
+        imei1: String? = null,
+        imei2: String? = null
     ) {
         withContext(Dispatchers.IO) {
             val eventTitle = when (eventType) {
@@ -98,6 +100,12 @@ class EmailService(config: ApplicationConfig) {
 
             val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(timestamp))
             val locationStr = if (lat != null && lng != null) "https://maps.google.com/?q=$lat,$lng" else "Location unavailable"
+            val imeiStr = when {
+                !imei1.isNullOrBlank() && !imei2.isNullOrBlank() -> "IMEI 1: $imei1 | IMEI 2: $imei2"
+                !imei1.isNullOrBlank() -> "IMEI: $imei1"
+                !imei2.isNullOrBlank() -> "IMEI: $imei2"
+                else -> "Not set"
+            }
 
             val message = MimeMessage(session).apply {
                 setFrom(InternetAddress(smtpUser, fromName))
@@ -109,6 +117,7 @@ class EmailService(config: ApplicationConfig) {
                     PhoneGuard detected a critical security event on your registered device:
 
                     Device: $deviceName
+                    Device IMEI: $imeiStr
                     Event Type: $eventTitle ($eventType)
                     Time: $dateStr
                     Location: $locationStr

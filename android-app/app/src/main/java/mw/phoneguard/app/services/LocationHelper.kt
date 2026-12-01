@@ -6,8 +6,8 @@ import android.location.Location
 
 object LocationHelper {
     @SuppressLint("MissingPermission")
-    fun getLastKnownLocation(context: Context): Location? {
-        return AdaptiveLocationManager.fetchLocationBlocking(context)
+    fun getLastKnownLocation(context: Context, timeoutMs: Long = 4000L): Location? {
+        return AdaptiveLocationManager.fetchLocationBlocking(context, timeoutMs)
             ?: AdaptiveLocationManager.fallbackLocationManager(context)
     }
 

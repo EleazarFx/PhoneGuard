@@ -652,16 +652,7 @@ class PhoneGuardService : Service() {
 
         val mapsLink = AdaptiveLocationManager.formatMapsUrl(location)
 
-        val imei1 = tokenStore.getImei1()
-        val imei2 = tokenStore.getImei2()
-        val imeiStr = when {
-            !imei1.isNullOrBlank() && !imei2.isNullOrBlank() -> "IMEI1:$imei1 IMEI2:$imei2"
-            !imei1.isNullOrBlank() -> "IMEI:$imei1"
-            !imei2.isNullOrBlank() -> "IMEI:$imei2"
-            else -> null
-        }
-        val imeiPart = if (imeiStr != null) " $imeiStr." else ""
-
+        val imeiPart = tokenStore.getImeiPart()
         val alertMessage = "[PhoneGuard] ALERT: Unauthorized SIM inserted! Device: $deviceName.$imeiPart SIM: $opInfo. Time: $timeStr. Location: $mapsLink"
 
         var smsSent = false
@@ -824,15 +815,7 @@ class PhoneGuardService : Service() {
                                     val mapsUrl = AdaptiveLocationManager.formatMapsUrl(location)
                                     val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
                                     val batteryStr = event.battery?.let { "$it%" } ?: "Unknown"
-                                    val imei1 = tokenStore.getImei1()
-                                    val imei2 = tokenStore.getImei2()
-                                    val imeiStr = when {
-                                        !imei1.isNullOrBlank() && !imei2.isNullOrBlank() -> "IMEI1:$imei1 IMEI2:$imei2"
-                                        !imei1.isNullOrBlank() -> "IMEI:$imei1"
-                                        !imei2.isNullOrBlank() -> "IMEI:$imei2"
-                                        else -> null
-                                    }
-                                    val imeiPart = if (imeiStr != null) " $imeiStr." else ""
+                                    val imeiPart = tokenStore.getImeiPart()
                                     val smsMessage = "[PhoneGuard] ALERT (${mode.name} Tracking)! Device: $deviceName.$imeiPart Battery: $batteryStr. Location: $mapsUrl"
                                     Log.w(TAG, "Dispatching offline fallback SMS location alert to emergency contacts")
                                     SmsSender.sendAlertToTrustedContacts(applicationContext, smsMessage, bypassRateLimit = (mode == TrackingMode.THEFT))
