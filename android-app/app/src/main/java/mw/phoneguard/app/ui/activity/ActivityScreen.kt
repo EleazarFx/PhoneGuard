@@ -339,18 +339,10 @@ fun ActivityScreen(
             }
 
             // Bottom Nav
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PanelDark)
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                BottomNavItem("Status", currentScreen == AppScreen.Home) { onNavigate(AppScreen.Home) }
-                BottomNavItem("Activity", currentScreen == AppScreen.Activity) { onNavigate(AppScreen.Activity) }
-                BottomNavItem("Contacts", currentScreen == AppScreen.Contacts) { onNavigate(AppScreen.Contacts) }
-                BottomNavItem("Settings", currentScreen == AppScreen.Settings) { onNavigate(AppScreen.Settings) }
-            }
+            mw.phoneguard.app.ui.components.PhoneGuardBottomBar(
+                currentScreen = currentScreen,
+                onNavigate = onNavigate
+            )
         }
 
         // Enlarged Photo Dialog / Lightbox

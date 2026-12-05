@@ -57,7 +57,6 @@ import mw.phoneguard.app.data.api.ApiClient
 import mw.phoneguard.app.data.storage.TokenStore
 import mw.phoneguard.app.services.AppSessionManager
 import mw.phoneguard.app.services.PhoneGuardAdminReceiver
-import mw.phoneguard.app.ui.activity.BottomNavItem
 import mw.phoneguard.app.ui.theme.AlertRed
 import mw.phoneguard.app.ui.theme.GuardTeal
 import mw.phoneguard.app.ui.theme.LineColor
@@ -194,18 +193,10 @@ fun SettingsScreen(
         }
 
         // Bottom Navigation Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelDark)
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            BottomNavItem("Status", currentScreen == AppScreen.Home) { onNavigate(AppScreen.Home) }
-            BottomNavItem("Activity", currentScreen == AppScreen.Activity) { onNavigate(AppScreen.Activity) }
-            BottomNavItem("Contacts", currentScreen == AppScreen.Contacts) { onNavigate(AppScreen.Contacts) }
-            BottomNavItem("Settings", currentScreen == AppScreen.Settings) { onNavigate(AppScreen.Settings) }
-        }
+        mw.phoneguard.app.ui.components.PhoneGuardBottomBar(
+            currentScreen = currentScreen,
+            onNavigate = onNavigate
+        )
     }
 
     // DIALOGS
@@ -964,7 +955,8 @@ private fun SettingsSectionHeader(title: String) {
         text = title,
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        color = TextFaint,
+        color = GuardTeal,
+        letterSpacing = 1.sp,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
     )
 }

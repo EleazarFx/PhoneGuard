@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -164,15 +168,38 @@ fun ContactsScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(24.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Default.PersonAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                tint = GuardTeal
+                            )
+                            Spacer(Modifier.height(16.dp))
                             Text(
-                                text = "No trusted contacts. Add 1-3 people who will receive SMS alerts if your SIM changes.",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TextMuted,
+                                text = "No trusted contacts registered.",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Add 1-3 emergency contacts who will receive automatic SMS alerts if your SIM changes or a theft event occurs.",
+                                fontSize = 13.sp,
+                                color = TextMuted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                lineHeight = 18.sp
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            Button(
+                                onClick = { showAddDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = GuardTeal)
+                            ) {
+                                Text("Add Emergency Contact", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.background)
+                            }
                         }
                     }
                 } else {
@@ -251,18 +278,10 @@ fun ContactsScreen(
         }
 
         // Bottom nav
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelDark)
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            mw.phoneguard.app.ui.activity.BottomNavItem("Status", currentScreen == AppScreen.Home) { onNavigate(AppScreen.Home) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Activity", currentScreen == AppScreen.Activity) { onNavigate(AppScreen.Activity) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Contacts", currentScreen == AppScreen.Contacts) { onNavigate(AppScreen.Contacts) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Settings", currentScreen == AppScreen.Settings) { onNavigate(AppScreen.Settings) }
-        }
+        mw.phoneguard.app.ui.components.PhoneGuardBottomBar(
+            currentScreen = currentScreen,
+            onNavigate = onNavigate
+        )
     }
 
     if (showAddDialog) {

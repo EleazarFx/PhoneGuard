@@ -25,11 +25,11 @@ val SurfaceInverted = Color(0xFFEDEFF3)
 
 // Text
 val TextPrimary = Color(0xFFEDEFF3)
-val TextSecondary = Color(0xFF8B93A1)
-val TextMuted = Color(0xFF8B93A1)
-val TextTertiary = Color(0xFF5B6270)
-val TextFaint = Color(0xFF5B6270)
-val TextDisabled = Color(0xFF3A4150)
+val TextSecondary = Color(0xFF94A3B8)
+val TextMuted = Color(0xFF94A3B8)
+val TextTertiary = Color(0xFF94A3B8)
+val TextFaint = Color(0xFF94A3B8)
+val TextDisabled = Color(0xFF475569)
 val TextInverse = Color(0xFF090A0D)
 
 // Borders & Dividers

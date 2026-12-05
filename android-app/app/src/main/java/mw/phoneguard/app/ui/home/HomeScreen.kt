@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -269,9 +270,9 @@ fun HomeScreen(
                                         else -> AlertRed
                                     }
                                 ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(30.dp)
+                                modifier = Modifier.heightIn(min = 38.dp)
                             ) {
                                 Text("Dismiss Alert", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -436,18 +437,10 @@ fun HomeScreen(
         }
 
         // ---- Bottom nav ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelDark)
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            mw.phoneguard.app.ui.activity.BottomNavItem("Status", currentScreen == mw.phoneguard.app.AppScreen.Home) { onNavigate(mw.phoneguard.app.AppScreen.Home) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Activity", currentScreen == mw.phoneguard.app.AppScreen.Activity) { onNavigate(mw.phoneguard.app.AppScreen.Activity) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Contacts", currentScreen == mw.phoneguard.app.AppScreen.Contacts) { onNavigate(mw.phoneguard.app.AppScreen.Contacts) }
-            mw.phoneguard.app.ui.activity.BottomNavItem("Settings", currentScreen == mw.phoneguard.app.AppScreen.Settings) { onNavigate(mw.phoneguard.app.AppScreen.Settings) }
-        }
+        mw.phoneguard.app.ui.components.PhoneGuardBottomBar(
+            currentScreen = currentScreen,
+            onNavigate = onNavigate
+        )
     }
 }
 
