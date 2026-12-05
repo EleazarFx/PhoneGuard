@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,7 +75,9 @@ fun HomeScreen(
     onDisableBatteryOptimization: () -> Unit,
     onConfigureAutoStart: () -> Unit,
     onRequestSmsPermission: () -> Unit = {},
+    onOpenSecuritySettings: () -> Unit = {},
     onResetOriginalSim: () -> Unit,
+    onResolveAlert: () -> Unit = {},
     onLogout: () -> Unit,
     onNavigate: (mw.phoneguard.app.AppScreen) -> Unit,
     currentScreen: mw.phoneguard.app.AppScreen,
@@ -250,6 +255,27 @@ fun HomeScreen(
                                 color = TextPrimary
                             )
                         }
+                        if (currentTrackingMode != TrackingMode.NORMAL) {
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = onResolveAlert,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = when (currentTrackingMode) {
+                                        TrackingMode.SUSPICIOUS -> WarnAmber.copy(alpha = 0.2f)
+                                        else -> AlertRed.copy(alpha = 0.2f)
+                                    },
+                                    contentColor = when (currentTrackingMode) {
+                                        TrackingMode.SUSPICIOUS -> WarnAmber
+                                        else -> AlertRed
+                                    }
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("Dismiss Alert", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -262,7 +288,8 @@ fun HomeScreen(
                     onEnableDeviceAdmin = onEnableAdminClick,
                     onDisableBatteryOptimization = onDisableBatteryOptimization,
                     onConfigureAutoStart = onConfigureAutoStart,
-                    onRequestSmsPermission = onRequestSmsPermission
+                    onRequestSmsPermission = onRequestSmsPermission,
+                    onOpenSecuritySettings = onOpenSecuritySettings
                 )
 
                 Spacer(Modifier.height(20.dp))

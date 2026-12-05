@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sms
@@ -64,6 +65,7 @@ fun ProtectionChecklistCard(
     onDisableBatteryOptimization: () -> Unit,
     onConfigureAutoStart: () -> Unit,
     onRequestSmsPermission: () -> Unit,
+    onOpenSecuritySettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(!state.isFullyProtected) }
@@ -105,23 +107,23 @@ fun ProtectionChecklistCard(
 
                 Column {
                     Text(
-                        text = "BACKGROUND SURVIVAL CHECKLIST",
+                        text = "PROTECTION & ANTI-RESET CHECKLIST",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextFaint
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Anti-Kill Configuration",
+                        text = "Anti-Kill & Anti-Reset Setup",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
                     Text(
                         text = if (state.isFullyProtected) {
-                            "All 5 anti-kill protections active"
+                            "All ${state.totalStepCount} protections active"
                         } else {
-                            "${5 - state.completedStepCount} missing setup step${if (5 - state.completedStepCount > 1) "s" else ""}"
+                            "${state.totalStepCount - state.completedStepCount} missing setup step${if (state.totalStepCount - state.completedStepCount > 1) "s" else ""}"
                         },
                         fontSize = 11.sp,
                         color = if (state.isFullyProtected) GuardTeal else WarnAmber,
@@ -143,7 +145,7 @@ fun ProtectionChecklistCard(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "${state.completedStepCount}/5 Active",
+                        text = "${state.completedStepCount}/${state.totalStepCount} Active",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (state.isFullyProtected) GuardTeal else WarnAmber
@@ -190,7 +192,7 @@ fun ProtectionChecklistCard(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Protection incomplete (${state.completedStepCount}/5 active). Android Doze & background app killers will stop tracking unless all 5 steps are setup.",
+                                text = "Protection incomplete (${state.completedStepCount}/${state.totalStepCount} active). Complete all steps to ensure background tracking and recovery-wipe protection.",
                                 fontSize = 11.sp,
                                 color = TextPrimary.copy(alpha = 0.9f),
                                 lineHeight = 16.sp
@@ -211,7 +213,7 @@ fun ProtectionChecklistCard(
                 // Step 2: Device Admin
                 ChecklistItem(
                     title = "2. Setup Device Administrator",
-                    subtitle = "Enables wrong PIN failure detection & remote lock/wipe capabilities.",
+                    subtitle = "Enables wrong PIN failure detection & prevents UI Settings factory reset.",
                     isDone = state.hasDeviceAdmin,
                     icon = Icons.Default.Security,
                     onClick = onEnableDeviceAdmin
@@ -242,6 +244,21 @@ fun ProtectionChecklistCard(
                     isDone = state.hasSmsPermission,
                     icon = Icons.Default.Sms,
                     onClick = onRequestSmsPermission
+                )
+
+                // Step 6: Factory Reset Protection (FRP) Readiness
+                ChecklistItem(
+                    title = "6. Factory Reset Protection (FRP)",
+                    subtitle = if (state.isFrpReady) {
+                        "Google Account synced & Lock Screen PIN active. Device will lock if wiped in recovery."
+                    } else if (!state.isLockScreenSecure) {
+                        "Lock Screen PIN missing. Set a PIN/Pattern so stolen device cannot be reset without FRP."
+                    } else {
+                        "Google Account missing. Add a Google Account to activate Factory Reset Protection."
+                    },
+                    isDone = state.isFrpReady,
+                    icon = Icons.Default.Lock,
+                    onClick = onOpenSecuritySettings
                 )
             }
         }

@@ -215,10 +215,20 @@ fun PhoneGuardApp(
                                 homeViewModel.refreshAdminState()
                             }, 1500)
                         },
+                        onOpenSecuritySettings = {
+                            ProtectionChecklistHelper.openSecuritySettings(context)
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                homeViewModel.refreshAdminState()
+                            }, 1500)
+                        },
                         onResetOriginalSim = {
                             homeViewModel.resetOriginalSim { _, msg ->
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
+                        },
+                        onResolveAlert = {
+                            homeViewModel.resolveAlert()
+                            Toast.makeText(context, "Alert resolved: tracking mode restored to Protected", Toast.LENGTH_SHORT).show()
                         },
                         onLogout = {
                             authViewModel.logout()

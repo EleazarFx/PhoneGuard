@@ -6,16 +6,23 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +51,11 @@ class PhoneGuardService : Service() {
     private var screenStateReceiver: ScreenStateReceiver? = null
     private var airplaneReceiver: BroadcastReceiver? = null
 
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var offlineAutoLockJob: Job? = null
+    private var isNetworkAvailable = true
+
     private val isSimChecking = java.util.concurrent.atomic.AtomicBoolean(false)
     private var lastSimAlertTimestamp = 0L
 
@@ -64,39 +76,43 @@ class PhoneGuardService : Service() {
         const val ACTION_UNLOCKED = "mw.phoneguard.app.UNLOCKED"
         const val ACTION_FORCE_SIM_CHECK = "mw.phoneguard.app.FORCE_SIM_CHECK"
         const val ACTION_FORCE_WRONG_PIN = "mw.phoneguard.app.FORCE_WRONG_PIN"
+        const val ACTION_OFFLINE_AUTOLOCK_CHANGED = "mw.phoneguard.app.OFFLINE_AUTOLOCK_CHANGED"
 
         const val ACTION_SET_TRACKING_MODE = "mw.phoneguard.app.SET_TRACKING_MODE"
         const val EXTRA_TRACKING_MODE = "mw.phoneguard.app.EXTRA_TRACKING_MODE"
 
+        fun notifyOfflineAutoLockChanged(context: Context) {
+            val intent = Intent(context, PhoneGuardService::class.java).apply {
+                action = ACTION_OFFLINE_AUTOLOCK_CHANGED
+            }
+            safelyStartService(context, intent)
+        }
+
         fun start(context: Context) {
             val intent = Intent(context, PhoneGuardService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            safelyStartService(context, intent)
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, PhoneGuardService::class.java))
+            try {
+                context.stopService(Intent(context, PhoneGuardService::class.java))
+            } catch (e: Exception) {
+                Log.e("PhoneGuardService", "Failed to stop service: ${e.message}", e)
+            }
         }
 
         fun startOnBoot(context: Context) {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = ACTION_BOOT
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            safelyStartService(context, intent)
         }
 
         fun setAlertMode(context: Context, armed: Boolean) {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = if (armed) ACTION_START_ALERT_MODE else ACTION_STOP_ALERT_MODE
             }
-            context.startService(intent)
+            safelyStartService(context, intent)
         }
 
         fun setTrackingMode(context: Context, mode: TrackingMode) {
@@ -104,36 +120,40 @@ class PhoneGuardService : Service() {
                 action = ACTION_SET_TRACKING_MODE
                 putExtra(EXTRA_TRACKING_MODE, mode.name)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            safelyStartService(context, intent)
         }
 
         fun triggerDecoy(context: Context) {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = ACTION_TRIGGER_DECOY
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            safelyStartService(context, intent)
         }
 
         fun forceSimCheck(context: Context) {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = ACTION_FORCE_SIM_CHECK
             }
-            context.startService(intent)
+            safelyStartService(context, intent)
         }
 
         fun forceWrongPinTrigger(context: Context) {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = ACTION_FORCE_WRONG_PIN
             }
-            context.startService(intent)
+            safelyStartService(context, intent)
+        }
+
+        private fun safelyStartService(context: Context, intent: Intent) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                Log.e("PhoneGuardService", "Failed to start service (action=${intent.action}): ${e.message}", e)
+            }
         }
     }
 
@@ -150,6 +170,7 @@ class PhoneGuardService : Service() {
         registerSimReceiver()
         registerScreenStateReceiver()
         registerAirplaneModeReceiver()
+        registerNetworkCallback()
         handleSimStateAsync()
         startAdaptiveLocationTicker()
 
@@ -169,6 +190,7 @@ class PhoneGuardService : Service() {
         }
 
         updateCommandPollSchedule()
+        ServiceKeepAliveWorker.schedulePeriodic(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -213,6 +235,8 @@ class PhoneGuardService : Service() {
 
             ACTION_FORCE_SIM_CHECK -> handleSimStateAsync()
 
+            ACTION_OFFLINE_AUTOLOCK_CHANGED -> evaluateOfflineAutoLockTrigger()
+
             ACTION_FORCE_WRONG_PIN -> {
                 Log.w(TAG, "Force wrong-PIN trigger executed")
                 val tokenStore = TokenStore.get(applicationContext)
@@ -238,6 +262,10 @@ class PhoneGuardService : Service() {
                 }
                 snatchGuard?.stop()
                 snatchGuard = null
+                if (currentTrackingMode != TrackingMode.NORMAL) {
+                    Log.i(TAG, "Device unlocked by owner — restoring tracking mode to NORMAL")
+                    updateTrackingMode(TrackingMode.NORMAL)
+                }
             }
 
             ACTION_TRIGGER_DECOY -> showDecoyFullScreen(applicationContext)
@@ -248,15 +276,52 @@ class PhoneGuardService : Service() {
 
     private fun startForegroundWithTypes() {
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            var types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                var types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                }
+                startForeground(NOTIFICATION_ID, notification, types)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
             }
-            startForeground(NOTIFICATION_ID, notification, types)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start foreground service with types: ${e.message}", e)
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (fallbackEx: Exception) {
+                Log.e(TAG, "Fallback startForeground failed: ${fallbackEx.message}", fallbackEx)
+            }
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        Log.w(TAG, "PhoneGuardService onTaskRemoved — task cleared from recents. Scheduling restart alarm.")
+        ServiceLogger.log(TAG, "Task removed — scheduling restart")
+
+        try {
+            val restartIntent = Intent(applicationContext, PhoneGuardService::class.java).apply {
+                action = ACTION_BOOT
+            }
+            val pendingIntent = PendingIntent.getService(
+                applicationContext,
+                1,
+                restartIntent,
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+            alarmManager?.set(
+                android.app.AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + 1000L,
+                pendingIntent
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule restart alarm on task removed: ${e.message}", e)
         }
     }
 
@@ -324,6 +389,7 @@ class PhoneGuardService : Service() {
         unregisterSimReceiver()
         unregisterScreenStateReceiver()
         unregisterAirplaneModeReceiver()
+        unregisterNetworkCallback()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -600,8 +666,9 @@ class PhoneGuardService : Service() {
 
         val matchesOriginal = if (originalSubEntries.isNotEmpty() && simDetails.simList.isNotEmpty()) {
             !hasUnauthorizedSim
-        } else if (originalSubEntries.isNotEmpty()) {
-            false
+        } else if (simDetails.simList.isEmpty()) {
+            // No active SIM inserted or detected — suppress false foreign SIM alert
+            true
         } else {
             matchesCode || matchesOperator
         }
@@ -612,6 +679,10 @@ class PhoneGuardService : Service() {
             val lastAlerted = tokenStore.getLastAlertedSimCodes()
             if (lastAlerted != null) {
                 tokenStore.clearLastAlertedSimCodes()
+            }
+            if (currentTrackingMode == TrackingMode.SUSPICIOUS) {
+                Log.i(TAG, "Trusted SIM state confirmed — restoring tracking mode to NORMAL")
+                updateTrackingMode(TrackingMode.NORMAL)
             }
             tokenStore.saveSimIdentity(
                 simDetails.operatorName,
@@ -861,6 +932,141 @@ class PhoneGuardService : Service() {
     private fun updateNotificationToNormal() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Offline Auto-Lock Network Monitoring
+    // ─────────────────────────────────────────────────────────
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (connectivityManager == null) return
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                Log.i(TAG, "Network connection available")
+                isNetworkAvailable = true
+                cancelOfflineAutoLockTimer()
+            }
+
+            override fun onLost(network: Network) {
+                Log.w(TAG, "Network connection lost")
+                isNetworkAvailable = false
+                evaluateOfflineAutoLockTrigger()
+            }
+
+            override fun onUnavailable() {
+                Log.w(TAG, "Network connection unavailable")
+                isNetworkAvailable = false
+                evaluateOfflineAutoLockTrigger()
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                connectivityManager?.registerDefaultNetworkCallback(callback)
+            } else {
+                val builder = NetworkRequest.Builder()
+                connectivityManager?.registerNetworkCallback(builder.build(), callback)
+            }
+            networkCallback = callback
+
+            @Suppress("DEPRECATION")
+            val activeNetwork = connectivityManager?.activeNetworkInfo
+            @Suppress("DEPRECATION")
+            isNetworkAvailable = activeNetwork != null && activeNetwork.isConnected
+            if (!isNetworkAvailable) {
+                evaluateOfflineAutoLockTrigger()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register network callback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        networkCallback?.let {
+            try {
+                connectivityManager?.unregisterNetworkCallback(it)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to unregister network callback: ${e.message}")
+            }
+            networkCallback = null
+        }
+        cancelOfflineAutoLockTimer()
+    }
+
+    private fun cancelOfflineAutoLockTimer() {
+        offlineAutoLockJob?.cancel()
+        offlineAutoLockJob = null
+    }
+
+    private fun evaluateOfflineAutoLockTrigger() {
+        val tokenStore = TokenStore.get(applicationContext)
+        if (!tokenStore.isOfflineAutoLockEnabled()) {
+            cancelOfflineAutoLockTimer()
+            return
+        }
+
+        if (isNetworkAvailable) {
+            cancelOfflineAutoLockTimer()
+            return
+        }
+
+        if (offlineAutoLockJob?.isActive == true) {
+            return
+        }
+
+        val timeoutMinutes = tokenStore.getOfflineAutoLockTimeoutMinutes()
+        val timeoutMs = timeoutMinutes * 60 * 1000L
+        Log.w(TAG, "Device offline while Offline Auto-Lock enabled. Starting $timeoutMinutes minute countdown.")
+
+        offlineAutoLockJob = serviceScope.launch {
+            delay(timeoutMs)
+            if (!isNetworkAvailable && tokenStore.isOfflineAutoLockEnabled()) {
+                executeOfflineLockdown()
+            }
+        }
+    }
+
+    private fun executeOfflineLockdown() {
+        Log.w(TAG, "Offline Auto-Lock triggered after timeout! Locking device...")
+        ServiceLogger.log(TAG, "Offline Auto-Lock triggered — locking device")
+
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        val adminComponent = ComponentName(applicationContext, PhoneGuardAdminReceiver::class.java)
+
+        if (dpm != null && dpm.isAdminActive(adminComponent)) {
+            try {
+                dpm.lockNow()
+                Log.i(TAG, "Device screen locked via DevicePolicyManager.lockNow()")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to lock device via DPM: ${e.message}")
+            }
+        } else {
+            Log.e(TAG, "DeviceAdmin not active; cannot lock screen")
+        }
+
+        updateTrackingMode(TrackingMode.SUSPICIOUS)
+
+        serviceScope.launch {
+            try {
+                val tokenStore = TokenStore.get(applicationContext)
+                val deviceId = tokenStore.getDeviceId() ?: "unknown_device"
+                val db = PhoneGuardDatabase.get(applicationContext)
+                var event = EventEntity(
+                    deviceId = deviceId,
+                    type = "offline_autolock",
+                    timestamp = System.currentTimeMillis(),
+                    captureStatus = "pending_capture"
+                )
+                event = EvidenceCapturer(applicationContext).captureAndAttachEvidence(event, capturePhoto = false)
+                db.eventDao().upsert(event)
+                Log.w(TAG, "Logged offline_autolock tamper event")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to log offline_autolock event: ${e.message}")
+            }
+        }
     }
 
     private fun updateCommandPollSchedule() {

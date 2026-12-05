@@ -184,6 +184,9 @@ class TokenStore private constructor(context: Context) {
     fun isOfflineAutoLockEnabled(): Boolean = prefs.getBoolean(KEY_OFFLINE_AUTOLOCK, false)
     fun saveOfflineAutoLockEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_OFFLINE_AUTOLOCK, enabled).apply()
 
+    fun getOfflineAutoLockTimeoutMinutes(): Int = prefs.getInt(KEY_OFFLINE_AUTOLOCK_TIMEOUT, 15)
+    fun saveOfflineAutoLockTimeoutMinutes(minutes: Int) = prefs.edit().putInt(KEY_OFFLINE_AUTOLOCK_TIMEOUT, minutes).apply()
+
     fun isRemoteWipeEnabled(): Boolean = prefs.getBoolean(KEY_REMOTE_WIPE, false)
     fun saveRemoteWipeEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_REMOTE_WIPE, enabled).apply()
 
@@ -427,6 +430,7 @@ class TokenStore private constructor(context: Context) {
         private const val KEY_VIDEO_EVIDENCE = "opt_in_video_evidence"
         private const val KEY_PERIODIC_LOCATION = "periodic_location_enabled"
         private const val KEY_OFFLINE_AUTOLOCK = "opt_in_offline_autolock"
+        private const val KEY_OFFLINE_AUTOLOCK_TIMEOUT = "opt_in_offline_autolock_timeout"
         private const val KEY_REMOTE_WIPE = "opt_in_remote_wipe"
         private const val KEY_SAFE_LAT = "safe_lat"
         private const val KEY_SAFE_LNG = "safe_lng"

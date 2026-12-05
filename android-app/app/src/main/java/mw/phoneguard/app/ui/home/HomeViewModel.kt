@@ -146,6 +146,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun resolveAlert() {
+        val context = getApplication<Application>().applicationContext
+        mw.phoneguard.app.services.PhoneGuardService.setTrackingMode(context, TrackingMode.NORMAL)
+        tokenStore.clearLastAlertedSimCodes()
+        refresh()
+    }
+
     fun resetOriginalSim(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
@@ -165,6 +172,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         simDetails.operatorCode,
                         simDetails.subscriptionId
                     )
+                    mw.phoneguard.app.services.PhoneGuardService.setTrackingMode(context, TrackingMode.NORMAL)
+                    tokenStore.clearLastAlertedSimCodes()
+                    refresh()
                     onResult(true, "Trusted SIM identity successfully reset to active SIM.")
                 } else {
                     onResult(false, "No active SIM detected to set as baseline")

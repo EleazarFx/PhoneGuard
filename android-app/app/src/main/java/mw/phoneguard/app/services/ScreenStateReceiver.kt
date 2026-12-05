@@ -77,7 +77,11 @@ class ScreenStateReceiver : BroadcastReceiver() {
             val serviceIntent = Intent(context, PhoneGuardService::class.java).apply {
                 this.action = action
             }
-            context.startService(serviceIntent)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
             Log.d(TAG, "Sent $action to service")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to notify service: ${e.message}", e)

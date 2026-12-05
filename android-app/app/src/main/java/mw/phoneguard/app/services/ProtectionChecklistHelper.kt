@@ -1,6 +1,8 @@
 package mw.phoneguard.app.services
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -18,19 +20,23 @@ data class ProtectionChecklistState(
     val hasDeviceAdmin: Boolean,
     val isBatteryOptimizationDisabled: Boolean,
     val isAutoStartConfigured: Boolean,
-    val hasSmsPermission: Boolean = false
+    val hasSmsPermission: Boolean = false,
+    val isFrpReady: Boolean = false,
+    val isLockScreenSecure: Boolean = false,
+    val hasGoogleAccount: Boolean = false
 ) {
-    val totalStepCount: Int = 5
+    val totalStepCount: Int = 6
 
     val isFullyProtected: Boolean
-        get() = hasBackgroundLocation && hasDeviceAdmin && isBatteryOptimizationDisabled && isAutoStartConfigured && hasSmsPermission
+        get() = hasBackgroundLocation && hasDeviceAdmin && isBatteryOptimizationDisabled && isAutoStartConfigured && hasSmsPermission && isFrpReady
 
     val completedStepCount: Int
         get() = (if (hasBackgroundLocation) 1 else 0) +
                 (if (hasDeviceAdmin) 1 else 0) +
                 (if (isBatteryOptimizationDisabled) 1 else 0) +
                 (if (isAutoStartConfigured) 1 else 0) +
-                (if (hasSmsPermission) 1 else 0)
+                (if (hasSmsPermission) 1 else 0) +
+                (if (isFrpReady) 1 else 0)
 }
 
 object ProtectionChecklistHelper {
@@ -41,14 +47,64 @@ object ProtectionChecklistHelper {
         val isBatteryDisabled = isIgnoringBatteryOptimizations(context)
         val isAutoStartDone = isAutoStartConfigured(context)
         val hasSms = isSmsPermissionGranted(context)
+        val lockScreenSecure = isLockScreenSecure(context)
+        val googleAccount = hasGoogleAccount(context)
+        val frpReady = lockScreenSecure && googleAccount
 
         return ProtectionChecklistState(
             hasBackgroundLocation = hasBgLoc,
             hasDeviceAdmin = hasAdmin,
             isBatteryOptimizationDisabled = isBatteryDisabled,
             isAutoStartConfigured = isAutoStartDone,
-            hasSmsPermission = hasSms
+            hasSmsPermission = hasSms,
+            isFrpReady = frpReady,
+            isLockScreenSecure = lockScreenSecure,
+            hasGoogleAccount = googleAccount
         )
+    }
+
+    fun isLockScreenSecure(context: Context): Boolean {
+        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            keyguardManager.isDeviceSecure
+        } else {
+            keyguardManager.isKeyguardSecure
+        }
+    }
+
+    fun hasGoogleAccount(context: Context): Boolean {
+        return try {
+            val am = AccountManager.get(context)
+            val googleAccounts = am.getAccountsByType("com.google")
+            if (googleAccounts.isNotEmpty()) return true
+
+            val allAccounts = am.accounts
+            val hasGoogle = allAccounts.any {
+                it.type.contains("google", ignoreCase = true) ||
+                it.name.contains("@gmail.com", ignoreCase = true) ||
+                it.name.contains("@googlemail.com", ignoreCase = true)
+            }
+            if (hasGoogle) return true
+
+            // On Android 8.0+ (API 26+), AccountManager hides account lists from apps for privacy unless GET_ACCOUNTS runtime permission is granted.
+            // If GMS (Google Play Services) is installed on an Android device, a Google account was required during setup or Play Store use.
+            isGooglePlayServicesInstalled(context)
+        } catch (e: Exception) {
+            isGooglePlayServicesInstalled(context)
+        }
+    }
+
+    private fun isGooglePlayServicesInstalled(context: Context): Boolean {
+        return try {
+            context.packageManager.getPackageInfo("com.google.android.gms", 0)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun isFrpReady(context: Context): Boolean {
+        return isLockScreenSecure(context) && hasGoogleAccount(context)
     }
 
     fun isSmsPermissionGranted(context: Context): Boolean {
@@ -119,4 +175,33 @@ object ProtectionChecklistHelper {
         }
         context.startActivity(intent)
     }
+
+    fun openSecuritySettings(context: Context) {
+        val lockScreenSecure = isLockScreenSecure(context)
+        val googleAccount = hasGoogleAccount(context)
+
+        val targetAction = when {
+            !lockScreenSecure -> Settings.ACTION_SECURITY_SETTINGS
+            !googleAccount -> Settings.ACTION_ADD_ACCOUNT
+            else -> Settings.ACTION_SECURITY_SETTINGS
+        }
+
+        try {
+            val intent = Intent(targetAction).apply {
+                if (targetAction == Settings.ACTION_ADD_ACCOUNT) {
+                    putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
+                }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val fallbackIntent = Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallbackIntent)
+            } catch (_: Exception) {}
+        }
+    }
 }
+

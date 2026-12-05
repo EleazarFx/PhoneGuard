@@ -87,6 +87,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun toggleOfflineAutoLock(enabled: Boolean) {
         tokenStore.saveOfflineAutoLockEnabled(enabled)
         _uiState.value = _uiState.value.copy(offlineAutoLockEnabled = enabled)
+        PhoneGuardService.notifyOfflineAutoLockChanged(getApplication())
     }
 
     fun toggleRemoteWipe(enabled: Boolean) {
@@ -231,6 +232,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         simDetails.operatorCode,
                         simDetails.subscriptionId
                     )
+                    mw.phoneguard.app.services.PhoneGuardService.setTrackingMode(context, mw.phoneguard.app.services.TrackingMode.NORMAL)
+                    tokenStore.clearLastAlertedSimCodes()
                     val displayOp = if (simDetails.operatorName.isNotBlank()) simDetails.operatorName
                     else if (simDetails.operatorCode.isNotBlank()) simDetails.operatorCode
                     else "Current Operator"
