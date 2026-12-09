@@ -240,6 +240,7 @@ class TokenStore private constructor(context: Context) {
 
     fun getAppPin(): String? = prefs.getString(KEY_APP_PIN, null)
     fun saveAppPin(pin: String) = prefs.edit().putString(KEY_APP_PIN, pin).apply()
+    fun removeAppPin() = prefs.edit().remove(KEY_APP_PIN).apply()
     fun hasAppPin(): Boolean = !getAppPin().isNullOrEmpty()
 
     fun getPinFailedAttempts(): Int = prefs.getInt(KEY_PIN_FAILED_ATTEMPTS, 0)
@@ -289,12 +290,12 @@ class TokenStore private constructor(context: Context) {
             .apply()
     }
 
-    fun getOwnerSmsCode(): String {
+    fun getOwnerSmsCode(): String? {
         val smsCode = prefs.getString(KEY_OWNER_SMS_CODE, null)
         if (!smsCode.isNullOrBlank()) return smsCode
         val appPin = getAppPin()
         if (!appPin.isNullOrBlank()) return appPin
-        return "1234"
+        return null
     }
 
     fun saveOwnerSmsCode(code: String) {

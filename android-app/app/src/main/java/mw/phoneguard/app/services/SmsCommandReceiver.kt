@@ -66,6 +66,11 @@ class SmsCommandReceiver : BroadcastReceiver() {
                     }
 
                     val expectedCode = tokenStore.getOwnerSmsCode()
+                    if (expectedCode.isNullOrBlank()) {
+                        Log.w(TAG, "Ignoring SMS command from $sender: No App PIN or SMS code set on device.")
+                        SmsSender.sendSingleSms(context, sender, "[PhoneGuard] Command rejected: No App PIN configured on target device. Please set an App PIN in PhoneGuard settings.")
+                        continue
+                    }
 
                     if (providedCode.isBlank() || providedCode != expectedCode) {
                         val attempts = tokenStore.recordSmsCodeFailure(sender)

@@ -207,8 +207,8 @@ object AdaptiveLocationManager {
         return@withContext null
     }
 
-    fun fetchLocationBlocking(context: Context, timeoutMs: Long = 5000L): Location? {
-        return try {
+    fun fetchLocationBlocking(context: Context, timeoutMs: Long = 8000L): Location? {
+        val activeLocation = try {
             runBlocking {
                 withTimeoutOrNull(timeoutMs) {
                     fetchLocation(context)
@@ -216,11 +216,15 @@ object AdaptiveLocationManager {
             }
         } catch (e: Exception) {
             Log.e(TAG, "fetchLocationBlocking error: ${e.message}", e)
-            getCachedOrStoredLocation(context) ?: fallbackLocationManager(context)
+            null
         }
+
+        return activeLocation
+            ?: fallbackLocationManager(context)
+            ?: getCachedOrStoredLocation(context)
     }
 
-    private fun getCachedOrStoredLocation(context: Context): Location? {
+    fun getCachedOrStoredLocation(context: Context): Location? {
         val memoryLoc = lastReportedLocation.get()
         if (memoryLoc != null) return memoryLoc
 

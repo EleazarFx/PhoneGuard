@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import mw.phoneguard.app.ui.components.SmsCommandsInfoCard
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +83,7 @@ fun SettingsScreen(
     var showDeactivateAdminDialog by remember { mutableStateOf(false) }
     var showImeiDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showPinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -170,10 +172,19 @@ fun SettingsScreen(
                 SecurityAdminSection(
                     context = context,
                     isAdminActive = state.isAdminActive,
+                    hasAppPin = state.hasAppPin,
                     imei1 = state.imei1,
                     imei2 = state.imei2,
                     onDeactivateAdmin = { showDeactivateAdminDialog = true },
-                    onEditImei = { showImeiDialog = true }
+                    onEditImei = { showImeiDialog = true },
+                    onConfigureAppPin = { showPinDialog = true }
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                SmsCommandsInfoCard(
+                    hasAppPin = state.hasAppPin,
+                    onConfigureAppPin = { showPinDialog = true }
                 )
 
                 Spacer(Modifier.height(24.dp))
@@ -200,6 +211,27 @@ fun SettingsScreen(
     }
 
     // DIALOGS
+    if (showPinDialog) {
+        PinSetupDialog(
+            hasExistingPin = state.hasAppPin,
+            onDismiss = { showPinDialog = false },
+            onSavePin = { pin ->
+                viewModel.saveAppPin(pin)
+                Toast.makeText(context, "App PIN updated successfully", Toast.LENGTH_SHORT).show()
+            },
+            onRemovePin = { currentPin ->
+                val removed = viewModel.removeAppPin(currentPin)
+                if (removed) {
+                    Toast.makeText(context, "App PIN removed", Toast.LENGTH_SHORT).show()
+                }
+                removed
+            },
+            onVerifyCurrentPin = { currentPin ->
+                viewModel.verifyCurrentPin(currentPin)
+            }
+        )
+    }
+
     DeactivateAdminDialog(
         show = showDeactivateAdminDialog,
         onDismiss = { showDeactivateAdminDialog = false },
@@ -585,10 +617,12 @@ private fun NotificationsSection(
 private fun SecurityAdminSection(
     context: Context,
     isAdminActive: Boolean,
+    hasAppPin: Boolean,
     imei1: String,
     imei2: String,
     onDeactivateAdmin: () -> Unit,
-    onEditImei: () -> Unit
+    onEditImei: () -> Unit,
+    onConfigureAppPin: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -597,6 +631,41 @@ private fun SecurityAdminSection(
             .background(PanelDark)
             .padding(20.dp)
     ) {
+        // App PIN row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    "App PIN Protection",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = if (hasAppPin) "Protected — 4-digit App PIN set" else "Not Set — Tap to set App PIN",
+                    fontSize = 12.sp,
+                    color = if (hasAppPin) GuardTeal else WarnAmber
+                )
+            }
+
+            Button(
+                onClick = onConfigureAppPin,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GuardTeal.copy(alpha = 0.15f),
+                    contentColor = GuardTeal
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(if (hasAppPin) "Manage" else "Set PIN", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = LineColor)
+        Spacer(Modifier.height(14.dp))
         // Device Admin status & deactivation
         Row(
             modifier = Modifier.fillMaxWidth(),

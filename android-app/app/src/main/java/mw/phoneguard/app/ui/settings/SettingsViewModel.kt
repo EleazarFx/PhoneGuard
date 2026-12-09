@@ -37,6 +37,7 @@ data class SettingsUiState(
     val imei2: String = "",
     val imei: String = "",
     val crashReportConsent: Boolean = false,
+    val hasAppPin: Boolean = false,
     val logs: List<String> = emptyList()
 )
 
@@ -64,10 +65,29 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             imei2 = tokenStore.getImei2() ?: "",
             imei = tokenStore.getImei1() ?: "",
             crashReportConsent = tokenStore.getCrashReportConsent(),
+            hasAppPin = tokenStore.hasAppPin(),
             logs = ServiceLogger.getLogs()
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    fun saveAppPin(pin: String) {
+        tokenStore.saveAppPin(pin)
+        _uiState.value = _uiState.value.copy(hasAppPin = true)
+    }
+
+    fun verifyCurrentPin(currentPin: String): Boolean {
+        return tokenStore.getAppPin() == currentPin
+    }
+
+    fun removeAppPin(currentPin: String): Boolean {
+        if (verifyCurrentPin(currentPin)) {
+            tokenStore.removeAppPin()
+            _uiState.value = _uiState.value.copy(hasAppPin = false)
+            return true
+        }
+        return false
+    }
 
     fun toggleCrashReportConsent(enabled: Boolean) {
         tokenStore.setCrashReportConsent(enabled)
@@ -286,6 +306,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             imei1 = tokenStore.getImei1() ?: "",
             imei2 = tokenStore.getImei2() ?: "",
             imei = tokenStore.getImei1() ?: "",
+            crashReportConsent = tokenStore.getCrashReportConsent(),
+            hasAppPin = tokenStore.hasAppPin(),
             logs = ServiceLogger.getLogs()
         )
     }

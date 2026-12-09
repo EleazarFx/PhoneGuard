@@ -23,12 +23,13 @@ data class ProtectionChecklistState(
     val hasSmsPermission: Boolean = false,
     val isFrpReady: Boolean = false,
     val isLockScreenSecure: Boolean = false,
-    val hasGoogleAccount: Boolean = false
+    val hasGoogleAccount: Boolean = false,
+    val hasAppPin: Boolean = false
 ) {
-    val totalStepCount: Int = 6
+    val totalStepCount: Int = 7
 
     val isFullyProtected: Boolean
-        get() = hasBackgroundLocation && hasDeviceAdmin && isBatteryOptimizationDisabled && isAutoStartConfigured && hasSmsPermission && isFrpReady
+        get() = hasBackgroundLocation && hasDeviceAdmin && isBatteryOptimizationDisabled && isAutoStartConfigured && hasSmsPermission && isFrpReady && hasAppPin
 
     val completedStepCount: Int
         get() = (if (hasBackgroundLocation) 1 else 0) +
@@ -36,7 +37,8 @@ data class ProtectionChecklistState(
                 (if (isBatteryOptimizationDisabled) 1 else 0) +
                 (if (isAutoStartConfigured) 1 else 0) +
                 (if (hasSmsPermission) 1 else 0) +
-                (if (isFrpReady) 1 else 0)
+                (if (isFrpReady) 1 else 0) +
+                (if (hasAppPin) 1 else 0)
 }
 
 object ProtectionChecklistHelper {
@@ -50,6 +52,7 @@ object ProtectionChecklistHelper {
         val lockScreenSecure = isLockScreenSecure(context)
         val googleAccount = hasGoogleAccount(context)
         val frpReady = lockScreenSecure && googleAccount
+        val appPinSet = TokenStore.get(context).hasAppPin()
 
         return ProtectionChecklistState(
             hasBackgroundLocation = hasBgLoc,
@@ -59,7 +62,8 @@ object ProtectionChecklistHelper {
             hasSmsPermission = hasSms,
             isFrpReady = frpReady,
             isLockScreenSecure = lockScreenSecure,
-            hasGoogleAccount = googleAccount
+            hasGoogleAccount = googleAccount,
+            hasAppPin = appPinSet
         )
     }
 

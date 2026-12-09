@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import mw.phoneguard.app.data.storage.TokenStore
+import mw.phoneguard.app.services.AppSessionManager
 import mw.phoneguard.app.services.OemAutoStartHelper
 import mw.phoneguard.app.services.PhoneGuardService
 import mw.phoneguard.app.services.ProtectionChecklistHelper
@@ -30,6 +32,7 @@ import mw.phoneguard.app.ui.auth.AuthViewModel
 import mw.phoneguard.app.ui.auth.ForgotPasswordScreen
 import mw.phoneguard.app.ui.auth.LoginScreen
 import mw.phoneguard.app.ui.auth.NewDeviceVerifyScreen
+import mw.phoneguard.app.ui.auth.PinLockScreen
 import mw.phoneguard.app.ui.auth.RegisterScreen
 import mw.phoneguard.app.ui.auth.ResetPasswordScreen
 import mw.phoneguard.app.ui.auth.ResetStep
@@ -159,7 +162,9 @@ fun PhoneGuardApp(
     onRequestSmsPermission: () -> Unit
 ) {
     val state by authViewModel.uiState.collectAsState()
+    val isUnlocked by AppSessionManager.isUnlocked.collectAsState()
     val context = LocalContext.current
+    val tokenStore = remember { TokenStore.get(context) }
 
     var showRegister by remember { mutableStateOf(false) }
     var currentScreen by remember { mutableStateOf(AppScreen.Home) }
@@ -176,94 +181,101 @@ fun PhoneGuardApp(
                     PhoneGuardService.start(context)
                 }
 
-                when (currentScreen) {
-                    AppScreen.Home -> HomeScreen(
-                        userEmail = homeState.userEmail,
-                        deviceRegistered = homeState.deviceRegistered,
-                        isAdminActive = homeState.isAdminActive,
-                        alertModeArmed = homeState.alertModeArmed,
-                        lastCheckIn = homeState.lastCheckInText,
-                        trustedContactsCount = homeState.trustedContactsCount,
-                        unsyncedEventCount = homeState.unsyncedEventCount,
-                        protectionState = homeState.protectionState,
-                        currentTrackingMode = homeState.currentTrackingMode,
-                        onToggleAlertMode = homeViewModel::toggleAlertMode,
-                        onEnableAdminClick = {
-                            ProtectionChecklistHelper.openDeviceAdminSettings(context)
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                homeViewModel.refreshAdminState()
-                            }, 1500)
-                        },
-                        onRequestBackgroundLocation = onRequestBackgroundLocation,
-                        onDisableBatteryOptimization = {
-                            ProtectionChecklistHelper.openBatteryOptimizationSettings(context)
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                homeViewModel.refreshAdminState()
-                            }, 1500)
-                        },
-                        onConfigureAutoStart = {
-                            ProtectionChecklistHelper.markAutoStartAcknowledged(context)
-                            val opened = OemAutoStartHelper.openAutoStartSettings(context)
-                            if (opened) {
-                                Toast.makeText(context, "Grant Auto-Start permission for ${OemAutoStartHelper.getManufacturerName()}", Toast.LENGTH_LONG).show()
-                            }
-                            homeViewModel.refreshAdminState()
-                        },
-                        onRequestSmsPermission = {
-                            onRequestSmsPermission()
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                homeViewModel.refreshAdminState()
-                            }, 1500)
-                        },
-                        onOpenSecuritySettings = {
-                            ProtectionChecklistHelper.openSecuritySettings(context)
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                homeViewModel.refreshAdminState()
-                            }, 1500)
-                        },
-                        onResetOriginalSim = {
-                            homeViewModel.resetOriginalSim { _, msg ->
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onResolveAlert = {
-                            homeViewModel.resolveAlert()
-                            Toast.makeText(context, "Alert resolved: tracking mode restored to Protected", Toast.LENGTH_SHORT).show()
-                        },
-                        onLogout = {
-                            authViewModel.logout()
-                        },
-                        onNavigate = { currentScreen = it },
-                        currentScreen = currentScreen,
-                        onRefresh = {
-                            homeViewModel.refresh()
-                            homeViewModel.refreshAdminState()
-                            homeViewModel.triggerSync()
-                        }
+                if (tokenStore.hasAppPin() && !isUnlocked) {
+                    PinLockScreen(
+                        onUnlockSuccess = { },
+                        onLogout = { authViewModel.logout() }
                     )
-
-                    AppScreen.Activity -> {
-                        ActivityScreen(
-                            currentScreen = currentScreen,
-                            onNavigate = { currentScreen = it }
-                        )
-                    }
-
-                    AppScreen.Contacts -> {
-                        ContactsScreen(
-                            currentScreen = currentScreen,
-                            onNavigate = { currentScreen = it }
-                        )
-                    }
-
-                    AppScreen.Settings -> {
-                        SettingsScreen(
-                            currentScreen = currentScreen,
-                            onNavigate = { currentScreen = it },
+                } else {
+                    when (currentScreen) {
+                        AppScreen.Home -> HomeScreen(
+                            userEmail = homeState.userEmail,
+                            deviceRegistered = homeState.deviceRegistered,
+                            isAdminActive = homeState.isAdminActive,
+                            alertModeArmed = homeState.alertModeArmed,
+                            lastCheckIn = homeState.lastCheckInText,
+                            trustedContactsCount = homeState.trustedContactsCount,
+                            unsyncedEventCount = homeState.unsyncedEventCount,
+                            protectionState = homeState.protectionState,
+                            currentTrackingMode = homeState.currentTrackingMode,
+                            onToggleAlertMode = homeViewModel::toggleAlertMode,
+                            onEnableAdminClick = {
+                                ProtectionChecklistHelper.openDeviceAdminSettings(context)
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    homeViewModel.refreshAdminState()
+                                }, 1500)
+                            },
+                            onRequestBackgroundLocation = onRequestBackgroundLocation,
+                            onDisableBatteryOptimization = {
+                                ProtectionChecklistHelper.openBatteryOptimizationSettings(context)
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    homeViewModel.refreshAdminState()
+                                }, 1500)
+                            },
+                            onConfigureAutoStart = {
+                                ProtectionChecklistHelper.markAutoStartAcknowledged(context)
+                                val opened = OemAutoStartHelper.openAutoStartSettings(context)
+                                if (opened) {
+                                    Toast.makeText(context, "Grant Auto-Start permission for ${OemAutoStartHelper.getManufacturerName()}", Toast.LENGTH_LONG).show()
+                                }
+                                homeViewModel.refreshAdminState()
+                            },
+                            onRequestSmsPermission = {
+                                onRequestSmsPermission()
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    homeViewModel.refreshAdminState()
+                                }, 1500)
+                            },
+                            onOpenSecuritySettings = {
+                                ProtectionChecklistHelper.openSecuritySettings(context)
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    homeViewModel.refreshAdminState()
+                                }, 1500)
+                            },
+                            onResetOriginalSim = {
+                                homeViewModel.resetOriginalSim { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onResolveAlert = {
+                                homeViewModel.resolveAlert()
+                                Toast.makeText(context, "Alert resolved: tracking mode restored to Protected", Toast.LENGTH_SHORT).show()
+                            },
                             onLogout = {
                                 authViewModel.logout()
+                            },
+                            onNavigate = { currentScreen = it },
+                            currentScreen = currentScreen,
+                            onRefresh = {
+                                homeViewModel.refresh()
+                                homeViewModel.refreshAdminState()
+                                homeViewModel.triggerSync()
                             }
                         )
+
+                        AppScreen.Activity -> {
+                            ActivityScreen(
+                                currentScreen = currentScreen,
+                                onNavigate = { currentScreen = it }
+                            )
+                        }
+
+                        AppScreen.Contacts -> {
+                            ContactsScreen(
+                                currentScreen = currentScreen,
+                                onNavigate = { currentScreen = it }
+                            )
+                        }
+
+                        AppScreen.Settings -> {
+                            SettingsScreen(
+                                currentScreen = currentScreen,
+                                onNavigate = { currentScreen = it },
+                                onLogout = {
+                                    authViewModel.logout()
+                                }
+                            )
+                        }
                     }
                 }
             }

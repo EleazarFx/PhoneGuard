@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import mw.phoneguard.app.services.ProtectionChecklistState
 import mw.phoneguard.app.services.TrackingMode
+import mw.phoneguard.app.ui.components.SmsCommandsInfoCard
 import mw.phoneguard.app.ui.theme.AlertRed
 import mw.phoneguard.app.ui.theme.GuardTeal
 import mw.phoneguard.app.ui.theme.LineColor
@@ -290,7 +291,16 @@ fun HomeScreen(
                     onDisableBatteryOptimization = onDisableBatteryOptimization,
                     onConfigureAutoStart = onConfigureAutoStart,
                     onRequestSmsPermission = onRequestSmsPermission,
-                    onOpenSecuritySettings = onOpenSecuritySettings
+                    onOpenSecuritySettings = onOpenSecuritySettings,
+                    onConfigureAppPin = { onNavigate(mw.phoneguard.app.AppScreen.Settings) }
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                // Remote SMS Commands Info Card
+                SmsCommandsInfoCard(
+                    hasAppPin = protectionState.hasAppPin,
+                    onConfigureAppPin = { onNavigate(mw.phoneguard.app.AppScreen.Settings) }
                 )
 
                 Spacer(Modifier.height(20.dp))

@@ -67,6 +67,7 @@ fun ProtectionChecklistCard(
     onConfigureAutoStart: () -> Unit,
     onRequestSmsPermission: () -> Unit,
     onOpenSecuritySettings: () -> Unit = {},
+    onConfigureAppPin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(!state.isFullyProtected) }
@@ -260,6 +261,19 @@ fun ProtectionChecklistCard(
                     isDone = state.isFrpReady,
                     icon = Icons.Default.Lock,
                     onClick = onOpenSecuritySettings
+                )
+
+                // Step 7: App PIN Protection & Remote SMS
+                ChecklistItem(
+                    title = "7. Set App PIN & Enable Remote SMS",
+                    subtitle = if (state.hasAppPin) {
+                        "4-digit App PIN active. Remote SMS commands (GUARD LOCK/LOCATE) authenticated."
+                    } else {
+                        "Set a 4-digit App PIN to protect app UI & enable authenticated remote SMS commands."
+                    },
+                    isDone = state.hasAppPin,
+                    icon = Icons.Default.Lock,
+                    onClick = onConfigureAppPin
                 )
             }
         }
