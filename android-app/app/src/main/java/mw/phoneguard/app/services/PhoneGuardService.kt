@@ -712,7 +712,6 @@ class PhoneGuardService : Service() {
         updateTrackingMode(TrackingMode.SUSPICIOUS)
 
         val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
-        val timeStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
         val opInfo = if (simDetails.operatorName.isNotBlank()) "${simDetails.operatorName} (${simDetails.operatorCode})"
                      else if (simDetails.operatorCode.isNotBlank()) simDetails.operatorCode
                      else "Foreign SIM"
@@ -723,8 +722,7 @@ class PhoneGuardService : Service() {
 
         val mapsLink = AdaptiveLocationManager.formatMapsUrl(location)
 
-        val imeiPart = tokenStore.getImeiPart()
-        val alertMessage = "[PhoneGuard] ALERT: Unauthorized SIM inserted! Device: $deviceName.$imeiPart SIM: $opInfo. Time: $timeStr. Location: $mapsLink"
+        val alertMessage = "PhoneGuard ALERT: Foreign SIM inserted! Device: $deviceName. SIM: $opInfo. Loc: $mapsLink"
 
         var smsSent = false
         for (attempt in 1..3) {
@@ -883,13 +881,16 @@ class PhoneGuardService : Service() {
 
                                 // Fallback SMS if internet/server fails during Suspicious or Theft Mode
                                 if (!syncSuccess && mode != TrackingMode.NORMAL) {
-                                    val mapsUrl = AdaptiveLocationManager.formatMapsUrl(location)
-                                    val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
-                                    val batteryStr = event.battery?.let { "$it%" } ?: "Unknown"
-                                    val imeiPart = tokenStore.getImeiPart()
-                                    val smsMessage = "[PhoneGuard] ALERT (${mode.name} Tracking)! Device: $deviceName.$imeiPart Battery: $batteryStr. Location: $mapsUrl"
-                                    Log.w(TAG, "Dispatching offline fallback SMS location alert to emergency contacts")
-                                    SmsSender.sendAlertToTrustedContacts(applicationContext, smsMessage, bypassRateLimit = (mode == TrackingMode.THEFT))
+                                    if (snatchGuard?.isAlarmActive == true && mode == TrackingMode.SUSPICIOUS) {
+                                        Log.i(TAG, "SnatchGuard active — suppressing adaptive location fallback SMS to prevent duplicate alert")
+                                    } else {
+                                        val mapsUrl = AdaptiveLocationManager.formatMapsUrl(location)
+                                        val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
+                                        val batteryStr = event.battery?.let { "$it%" } ?: "Unknown"
+                                        val smsMessage = "PhoneGuard ALERT (${mode.name}): Device: $deviceName. Bat: $batteryStr. Loc: $mapsUrl"
+                                        Log.w(TAG, "Dispatching offline fallback SMS location alert to emergency contacts")
+                                        SmsSender.sendAlertToTrustedContacts(applicationContext, smsMessage, bypassRateLimit = (mode == TrackingMode.THEFT))
+                                    }
                                 }
                             }
 

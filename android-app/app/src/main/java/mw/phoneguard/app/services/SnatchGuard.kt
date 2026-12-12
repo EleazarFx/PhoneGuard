@@ -32,6 +32,7 @@ class SnatchGuard(
     private val handler = Handler(Looper.getMainLooper())
 
     private var isActive = false
+    val isAlarmActive: Boolean get() = isActive
     private var unlockReceiver: BroadcastReceiver? = null
     private var remainingMs = gracePeriodMs
 
@@ -251,12 +252,10 @@ class SnatchGuard(
 
                 if (type == "snatch") {
                     try {
-                        val timeStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                        val imeiPart = store.getImeiPart()
                         val deviceName = "${android.os.Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }} ${android.os.Build.MODEL}"
                         val location = LocationHelper.getLastKnownLocation(context.applicationContext)
                         val mapsLink = LocationHelper.formatMapsUrl(location)
-                        val smsMessage = "[PhoneGuard] ALERT: Snatch theft detected! Device: $deviceName.$imeiPart Time: $timeStr. Location: $mapsLink"
+                        val smsMessage = "PhoneGuard ALERT: Snatch theft on $deviceName! Loc: $mapsLink"
                         SmsSender.sendAlertToTrustedContacts(context.applicationContext, smsMessage, bypassRateLimit = true)
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to send emergency snatch SMS alert", e)

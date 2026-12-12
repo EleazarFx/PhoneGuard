@@ -71,8 +71,7 @@ class PhoneGuardAdminReceiver : DeviceAdminReceiver() {
         // 1. Send SMS to trusted contacts immediately (bypass rate limit for critical tamper event)
         try {
             val timeStr = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", System.currentTimeMillis()).toString()
-            val imeiPart = tokenStore.getImeiPart(prefix = " (", suffix = ")")
-            val smsMessage = "[PhoneGuard] Tamper attempt at $timeStr$imeiPart (Deactivation count: $tamperCount)"
+            val smsMessage = "PhoneGuard ALERT: Tamper attempt at $timeStr. Count: $tamperCount"
             SmsSender.sendAlertToTrustedContacts(appContext, smsMessage, bypassRateLimit = true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send emergency tamper SMS", e)

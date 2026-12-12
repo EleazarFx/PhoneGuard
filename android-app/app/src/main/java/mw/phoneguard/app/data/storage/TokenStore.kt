@@ -2,6 +2,8 @@ package mw.phoneguard.app.data.storage
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -9,19 +11,49 @@ class TokenStore private constructor(context: Context) {
 
     private val prefs: SharedPreferences by lazy {
         try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-
-            EncryptedSharedPreferences.create(
-                context,
-                "phoneguard_secure_prefs",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            createEncryptedPrefs(context)
         } catch (e: Exception) {
-            context.getSharedPreferences("phoneguard_secure_prefs_fallback", Context.MODE_PRIVATE)
+            Log.e("TokenStore", "EncryptedSharedPreferences creation failed — attempting KeyStore recovery: ${e.message}")
+            try {
+                resetCorruptedKeyStoreAndPrefs(context)
+                createEncryptedPrefs(context)
+            } catch (e2: Exception) {
+                Log.e("TokenStore", "KeyStore recovery failed, falling back to standard SharedPreferences", e2)
+                context.getSharedPreferences("phoneguard_secure_prefs_fallback", Context.MODE_PRIVATE)
+            }
+        }
+    }
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+
+        return EncryptedSharedPreferences.create(
+            context,
+            SECURE_PREFS_NAME,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun resetCorruptedKeyStoreAndPrefs(context: Context) {
+        try {
+            val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore")
+            keyStore.load(null)
+            keyStore.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+        } catch (e: Exception) {
+            Log.w("TokenStore", "Failed to clear master key entry: ${e.message}")
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                context.deleteSharedPreferences(SECURE_PREFS_NAME)
+            } else {
+                context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+            }
+        } catch (e: Exception) {
+            Log.w("TokenStore", "Failed to delete secure prefs file: ${e.message}")
         }
     }
     fun saveUserTokens(accessToken: String, refreshToken: String) {
@@ -302,7 +334,7 @@ class TokenStore private constructor(context: Context) {
         prefs.edit().putString(KEY_OWNER_SMS_CODE, code).apply()
     }
 
-    private fun normalizePhoneKey(phone: String): String {
+    internal fun normalizePhoneKey(phone: String): String {
         return phone.replace(Regex("[^0-9]"), "")
     }
 
@@ -398,6 +430,8 @@ class TokenStore private constructor(context: Context) {
     fun getLastKnownAccuracy(): Float = prefs.getFloat(KEY_LAST_KNOWN_ACCURACY, 0f)
 
     companion object {
+        private const val SECURE_PREFS_NAME = "phoneguard_secure_prefs"
+
         @Volatile
         private var INSTANCE: TokenStore? = null
 
