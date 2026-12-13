@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.launch
@@ -52,6 +53,37 @@ class SnatchGuard(
         }
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            wakeLock = pm?.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "PhoneGuard:SnatchGuardWakeLock"
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(gracePeriodMs + 15_000L)
+            }
+            Log.d(TAG, "Acquired SnatchGuard PARTIAL_WAKE_LOCK")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to acquire PARTIAL_WAKE_LOCK: ${e.message}")
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+                Log.d(TAG, "Released SnatchGuard PARTIAL_WAKE_LOCK")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error releasing WakeLock: ${e.message}")
+        }
+        wakeLock = null
+    }
+
     fun start() {
         if (isActive) {
             Log.d(TAG, "SnatchGuard already active, ignoring duplicate trigger")
@@ -62,6 +94,7 @@ class SnatchGuard(
         isActive = true
         remainingMs = gracePeriodMs
 
+        acquireWakeLock()
         alarmPlayer.play()
         registerUnlockReceiver()
         showGracePeriodNotificationWithRemaining(gracePeriodMs / 1000L)
@@ -79,6 +112,7 @@ class SnatchGuard(
         unregisterUnlockReceiver()
         alarmPlayer.stop()
         cancelGraceNotification()
+        releaseWakeLock()
     }
 
     // ─────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -168,10 +169,8 @@ class PhoneGuardService : Service() {
 
         val tokenStore = TokenStore.get(applicationContext)
         if (tokenStore.isAlertModeArmed()) {
-            val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-            val isLocked = keyguardManager?.isDeviceLocked == true || keyguardManager?.isKeyguardLocked == true
-            if (isLocked) {
-                Log.i(TAG, "Alert Mode armed + locked — starting motion detection")
+            if (isScreenOffOrLocked()) {
+                Log.i(TAG, "Alert Mode armed + locked/screen-off — starting motion detection")
                 startAlertMode()
             } else {
                 Log.i(TAG, "Alert Mode armed but unlocked — motion detection standby")
@@ -213,9 +212,7 @@ class PhoneGuardService : Service() {
             ACTION_START_ALERT_MODE -> {
                 val tokenStore = TokenStore.get(applicationContext)
                 if (tokenStore.isAlertModeArmed()) {
-                    val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-                    val isLocked = keyguardManager?.isDeviceLocked == true || keyguardManager?.isKeyguardLocked == true
-                    if (isLocked) {
+                    if (isScreenOffOrLocked()) {
                         startAlertMode()
                     } else {
                         stopAlertMode()
@@ -240,9 +237,7 @@ class PhoneGuardService : Service() {
             ACTION_NOT_UNLOCKED -> {
                 val tokenStore = TokenStore.get(applicationContext)
                 if (tokenStore.isAlertModeArmed()) {
-                    val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-                    val isLocked = keyguardManager?.isDeviceLocked == true || keyguardManager?.isKeyguardLocked == true
-                    if (isLocked && alertModeManager == null) {
+                    if (isScreenOffOrLocked() && alertModeManager == null) {
                         startAlertMode()
                     }
                 }
@@ -754,7 +749,27 @@ class PhoneGuardService : Service() {
         updateNotificationToNormal()
     }
 
+    private fun isScreenOffOrLocked(): Boolean {
+        val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
+        val isScreenOn = powerManager?.isInteractive == true
+        val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val isLocked = keyguardManager?.isDeviceLocked == true || keyguardManager?.isKeyguardLocked == true
+        return !isScreenOn || isLocked
+    }
+
+    private fun acquireMotionWakeLock(timeoutMs: Long = 15_000L) {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as? PowerManager
+            val wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhoneGuard:MotionDetectedWakeLock")
+            wakeLock?.acquire(timeoutMs)
+            Log.d(TAG, "Acquired motion PARTIAL_WAKE_LOCK for ${timeoutMs}ms")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to acquire motion WakeLock: ${e.message}")
+        }
+    }
+
     private fun onMotionDetected() {
+        acquireMotionWakeLock(15_000L)
         val tokenStore = TokenStore.get(applicationContext)
         val deviceId = tokenStore.getDeviceId() ?: return
 
