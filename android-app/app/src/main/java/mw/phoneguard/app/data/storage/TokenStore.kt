@@ -7,22 +7,42 @@ import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
-class TokenStore private constructor(context: Context) {
+class TokenStore private constructor(private val context: Context) {
 
-    private val prefs: SharedPreferences by lazy {
-        try {
-            createEncryptedPrefs(context)
-        } catch (e: Exception) {
-            Log.e("TokenStore", "EncryptedSharedPreferences creation failed — attempting KeyStore recovery: ${e.message}")
-            try {
-                resetCorruptedKeyStoreAndPrefs(context)
-                createEncryptedPrefs(context)
-            } catch (e2: Exception) {
-                Log.e("TokenStore", "KeyStore recovery failed, falling back to standard SharedPreferences", e2)
-                context.getSharedPreferences("phoneguard_secure_prefs_fallback", Context.MODE_PRIVATE)
+    @Volatile
+    private var encryptedPrefs: SharedPreferences? = null
+
+    private val prefs: SharedPreferences
+        get() {
+            val appContext = context.applicationContext
+            val um = appContext.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+            val isUnlocked = um?.isUserUnlocked != false
+
+            if (isUnlocked) {
+                if (encryptedPrefs != null) return encryptedPrefs!!
+                synchronized(this) {
+                    if (encryptedPrefs != null) return encryptedPrefs!!
+                    encryptedPrefs = try {
+                        createEncryptedPrefs(appContext)
+                    } catch (e: Exception) {
+                        Log.e("TokenStore", "EncryptedSharedPreferences creation failed — attempting KeyStore recovery: ${e.message}")
+                        try {
+                            resetCorruptedKeyStoreAndPrefs(appContext)
+                            createEncryptedPrefs(appContext)
+                        } catch (e2: Exception) {
+                            Log.e("TokenStore", "KeyStore recovery failed, falling back to standard SharedPreferences", e2)
+                            appContext.getSharedPreferences("phoneguard_secure_prefs_fallback", Context.MODE_PRIVATE)
+                        }
+                    }
+                    return encryptedPrefs!!
+                }
+            } else {
+                // Direct Boot mode: user has not unlocked device after reboot yet.
+                // MUST NOT execute resetCorruptedKeyStoreAndPrefs() because CE storage is encrypted.
+                val dpContext = appContext.createDeviceProtectedStorageContext()
+                return dpContext.getSharedPreferences("phoneguard_dp_prefs", Context.MODE_PRIVATE)
             }
         }
-    }
 
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
@@ -335,7 +355,8 @@ class TokenStore private constructor(context: Context) {
     }
 
     internal fun normalizePhoneKey(phone: String): String {
-        return phone.replace(Regex("[^0-9]"), "")
+        val digits = phone.replace(Regex("[^0-9]"), "")
+        return if (digits.length > 9) digits.takeLast(9) else digits
     }
 
     fun isSmsSenderLockedOut(rawPhone: String): Boolean {
@@ -397,6 +418,19 @@ class TokenStore private constructor(context: Context) {
         val key = normalizePhoneKey(rawPhone)
         if (key.isBlank()) return
         prefs.edit().putLong("sms_last_sent_time_$key", System.currentTimeMillis()).apply()
+    }
+
+    fun canSendSmsBurst(rawPhone: String, cooldownMs: Long = 15_000L): Boolean {
+        val key = normalizePhoneKey(rawPhone)
+        if (key.isBlank()) return true
+        val lastSent = prefs.getLong("sms_burst_sent_time_$key", 0L)
+        return (System.currentTimeMillis() - lastSent) >= cooldownMs
+    }
+
+    fun recordSmsBurstSent(rawPhone: String) {
+        val key = normalizePhoneKey(rawPhone)
+        if (key.isBlank()) return
+        prefs.edit().putLong("sms_burst_sent_time_$key", System.currentTimeMillis()).apply()
     }
 
     fun getCrashReportConsent(): Boolean = prefs.getBoolean("key_crash_consent", false)

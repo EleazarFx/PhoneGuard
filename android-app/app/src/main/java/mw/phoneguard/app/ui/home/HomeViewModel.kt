@@ -120,12 +120,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun checkAdminActive(): Boolean {
         val context = getApplication<Application>()
-        val dpm = context.getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as? android.app.admin.DevicePolicyManager ?: return false
-        val component = android.content.ComponentName(
-            context,
-            mw.phoneguard.app.services.PhoneGuardAdminReceiver::class.java
-        )
-        return dpm.isAdminActive(component)
+        return ProtectionChecklistHelper.isDeviceAdminActive(context)
     }
 
     fun refreshAdminState() {

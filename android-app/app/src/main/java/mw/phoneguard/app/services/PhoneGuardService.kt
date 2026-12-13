@@ -68,7 +68,6 @@ class PhoneGuardService : Service() {
 
         const val ACTION_START_ALERT_MODE = "mw.phoneguard.app.START_ALERT_MODE"
         const val ACTION_STOP_ALERT_MODE = "mw.phoneguard.app.STOP_ALERT_MODE"
-        const val ACTION_TRIGGER_DECOY = "mw.phoneguard.app.TRIGGER_DECOY"
         const val ACTION_BOOT = "mw.phoneguard.app.BOOT"
         const val ACTION_SCREEN_LOCKED = "mw.phoneguard.app.SCREEN_LOCKED"
         const val ACTION_SCREEN_UNLOCKED = "mw.phoneguard.app.SCREEN_UNLOCKED"
@@ -119,13 +118,6 @@ class PhoneGuardService : Service() {
             val intent = Intent(context, PhoneGuardService::class.java).apply {
                 action = ACTION_SET_TRACKING_MODE
                 putExtra(EXTRA_TRACKING_MODE, mode.name)
-            }
-            safelyStartService(context, intent)
-        }
-
-        fun triggerDecoy(context: Context) {
-            val intent = Intent(context, PhoneGuardService::class.java).apply {
-                action = ACTION_TRIGGER_DECOY
             }
             safelyStartService(context, intent)
         }
@@ -267,8 +259,6 @@ class PhoneGuardService : Service() {
                     updateTrackingMode(TrackingMode.NORMAL)
                 }
             }
-
-            ACTION_TRIGGER_DECOY -> showDecoyFullScreen(applicationContext)
         }
 
         return START_STICKY
@@ -305,9 +295,7 @@ class PhoneGuardService : Service() {
         ServiceLogger.log(TAG, "Task removed — scheduling restart")
 
         try {
-            val restartIntent = Intent(applicationContext, PhoneGuardService::class.java).apply {
-                action = ACTION_BOOT
-            }
+            val restartIntent = Intent(applicationContext, PhoneGuardService::class.java)
             val pendingIntent = PendingIntent.getService(
                 applicationContext,
                 1,
@@ -337,47 +325,7 @@ class PhoneGuardService : Service() {
         restartAdaptiveLocationTicker()
     }
 
-    private fun showDecoyFullScreen(context: Context) {
-        try {
-            val channelId = "phoneguard_urgent"
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    channelId,
-                    "PhoneGuard Security Alerts",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Urgent security alerts and decoy lockouts"
-                    enableVibration(true)
-                }
-                notificationManager.createNotificationChannel(channel)
-            }
 
-            val decoyIntent = Intent(context, DecoyShutdownActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }
-            val fullScreenPendingIntent = PendingIntent.getActivity(
-                context,
-                0,
-                decoyIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val notification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
-                .setContentTitle("Security Warning")
-                .setContentText("Unauthorized threat detected. Securing device...")
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setFullScreenIntent(fullScreenPendingIntent, true)
-                .setAutoCancel(true)
-                .build()
-
-            notificationManager.notify(9999, notification)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to trigger full-screen decoy: ${e.message}", e)
-        }
-    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -465,7 +413,7 @@ class PhoneGuardService : Service() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 Log.d(TAG, "SIM Broadcast received: action=${intent?.action}")
-                handleSimStateAsync()
+                handleSimStateAsync(debounceMs = 2500L)
             }
         }
 
@@ -492,7 +440,7 @@ class PhoneGuardService : Service() {
                     val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
                         override fun onSubscriptionsChanged() {
                             Log.d(TAG, "SubscriptionManager.onSubscriptionsChanged triggered")
-                            handleSimStateAsync()
+                            handleSimStateAsync(debounceMs = 2500L)
                         }
                     }
                     sm.addOnSubscriptionsChangedListener(listener)
@@ -587,13 +535,16 @@ class PhoneGuardService : Service() {
         }
     }
 
-    private fun handleSimStateAsync() {
+    private fun handleSimStateAsync(debounceMs: Long = 0L) {
         if (!isSimChecking.compareAndSet(false, true)) {
             Log.d(TAG, "SIM check already in progress — suppressing duplicate check request")
             return
         }
         serviceScope.launch(Dispatchers.IO) {
             try {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
                 for (attempt in 1..8) {
                     val simDetails = SimHelper.extractSimDetails(applicationContext)
                     if (simDetails.isLoaded()) {
@@ -745,8 +696,6 @@ class PhoneGuardService : Service() {
             tokenStore.clearLastAlertedSimCodes()
             lastSimAlertTimestamp = 0L
         }
-
-        triggerDecoy(applicationContext)
     }
 
     private fun getActiveSubscriptionId(): String {
@@ -871,26 +820,10 @@ class PhoneGuardService : Service() {
                                 db.eventDao().upsert(event)
                                 Log.i(TAG, "Adaptive Location Ping [${mode.name}]: lat=${event.lat}, lng=${event.lng}, moved=${"%.1f".format(checkResult.distanceMovedMeters)}m")
 
-                                val syncSuccess = try {
+                                try {
                                     SyncManager(applicationContext).syncPendingEvents()
-                                    true
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Sync error on location ping: ${e.message}")
-                                    false
-                                }
-
-                                // Fallback SMS if internet/server fails during Suspicious or Theft Mode
-                                if (!syncSuccess && mode != TrackingMode.NORMAL) {
-                                    if (snatchGuard?.isAlarmActive == true && mode == TrackingMode.SUSPICIOUS) {
-                                        Log.i(TAG, "SnatchGuard active — suppressing adaptive location fallback SMS to prevent duplicate alert")
-                                    } else {
-                                        val mapsUrl = AdaptiveLocationManager.formatMapsUrl(location)
-                                        val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
-                                        val batteryStr = event.battery?.let { "$it%" } ?: "Unknown"
-                                        val smsMessage = "PhoneGuard ALERT (${mode.name}): Device: $deviceName. Bat: $batteryStr. Loc: $mapsUrl"
-                                        Log.w(TAG, "Dispatching offline fallback SMS location alert to emergency contacts")
-                                        SmsSender.sendAlertToTrustedContacts(applicationContext, smsMessage, bypassRateLimit = (mode == TrackingMode.THEFT))
-                                    }
                                 }
                             }
 

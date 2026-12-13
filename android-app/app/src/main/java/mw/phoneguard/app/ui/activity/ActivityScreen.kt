@@ -1352,7 +1352,7 @@ private fun getEventTitle(type: String): String {
         "sim_change" -> "SIM Card Changed"
         "snatch" -> "Snatch Theft Detected"
         "tamper" -> "Device Tamper Detected"
-        "restart" -> "Decoy Shutdown / Reboot"
+        "restart" -> "Reboot Alert"
         else -> type.replace("_", " ").uppercase()
     }
 }

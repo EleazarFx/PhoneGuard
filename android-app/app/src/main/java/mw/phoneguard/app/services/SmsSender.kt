@@ -60,11 +60,11 @@ object SmsSender {
         val phoneKey = tokenStore.normalizePhoneKey(destPhone)
         val now = System.currentTimeMillis()
 
-        // Short burst suppression: check if an SMS was sent to this number within the burst window
+        // Short burst suppression: check if an SMS was sent to this number within the burst window (memory + disk)
         if (phoneKey.isNotBlank()) {
             val lastSent = lastSentTimestamps[phoneKey] ?: 0L
-            if (now - lastSent < SMS_BURST_COOLDOWN_MS) {
-                Log.w(TAG, "Skipping duplicate SMS burst to $destPhone (sent ${now - lastSent}ms ago)")
+            if (now - lastSent < SMS_BURST_COOLDOWN_MS || !tokenStore.canSendSmsBurst(destPhone, SMS_BURST_COOLDOWN_MS)) {
+                Log.w(TAG, "Skipping duplicate SMS burst to $destPhone (cooldown active)")
                 return true
             }
         }
@@ -77,14 +77,7 @@ object SmsSender {
             message
         }
 
-        val activeSubIds = getActiveSubscriptionIds(context)
-        val subIdsToTry = if (targetSubId != null && targetSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-            listOf(targetSubId)
-        } else if (activeSubIds.isNotEmpty()) {
-            activeSubIds
-        } else {
-            listOf(null)
-        }
+        val subIdsToTry = getOrderedSubIdsForDestination(context, destPhone, targetSubId)
 
         var anySuccess = false
         for (subId in subIdsToTry) {
@@ -119,6 +112,7 @@ object SmsSender {
                 Log.i(TAG, "SMS sent to $destPhone (subId=${subId ?: "default"}): $finalMessage")
                 if (phoneKey.isNotBlank()) {
                     lastSentTimestamps[phoneKey] = now
+                    tokenStore.recordSmsBurstSent(destPhone)
                 }
                 anySuccess = true
                 break
@@ -128,6 +122,58 @@ object SmsSender {
         }
 
         return anySuccess
+    }
+
+    private fun getOrderedSubIdsForDestination(context: Context, destPhone: String, targetSubId: Int?): List<Int?> {
+        val activeSubIds = getActiveSubscriptionIds(context)
+        if (targetSubId != null && targetSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+            return listOf(targetSubId)
+        }
+        if (activeSubIds.isEmpty()) {
+            return listOf(null)
+        }
+        if (activeSubIds.size == 1) {
+            return activeSubIds
+        }
+
+        // Dual/Multi SIM: Match destination carrier to matching SIM slot to ensure instant intra-network ACK
+        val matchedSubId = findMatchingSubIdForDestination(context, destPhone)
+        if (matchedSubId != null && activeSubIds.contains(matchedSubId)) {
+            Log.i(TAG, "Smart SIM Routing: Target $destPhone matches active SIM subId $matchedSubId")
+            return listOf(matchedSubId) + activeSubIds.filter { it != matchedSubId }
+        }
+
+        return activeSubIds
+    }
+
+    private fun findMatchingSubIdForDestination(context: Context, destPhone: String): Int? {
+        val cleanPhone = destPhone.replace(Regex("[^0-9]"), "")
+        val isTnm = cleanPhone.startsWith("26588") || cleanPhone.startsWith("26589") || cleanPhone.startsWith("26531") ||
+                    cleanPhone.startsWith("088") || cleanPhone.startsWith("089") || cleanPhone.startsWith("031") ||
+                    cleanPhone.startsWith("88") || cleanPhone.startsWith("89") || cleanPhone.startsWith("31")
+
+        val isAirtel = cleanPhone.startsWith("26599") || cleanPhone.startsWith("26598") ||
+                       cleanPhone.startsWith("099") || cleanPhone.startsWith("098") ||
+                       cleanPhone.startsWith("99") || cleanPhone.startsWith("98")
+
+        if (!isTnm && !isAirtel) return null
+
+        return try {
+            val simDetails = SimHelper.extractSimDetails(context)
+            val matchedSim = simDetails.simList.firstOrNull { sim ->
+                val name = sim.carrierName.uppercase()
+                val code = sim.mccMnc
+                if (isTnm) {
+                    name.contains("TNM") || code == "65010" || name.contains("TELECOM")
+                } else {
+                    name.contains("AIRTEL") || code == "65001"
+                }
+            }
+            matchedSim?.subId?.toIntOrNull()
+        } catch (e: Exception) {
+            Log.w(TAG, "Error matching SIM carrier for $destPhone: ${e.message}")
+            null
+        }
     }
 
     private fun getActiveSubscriptionIds(context: Context): List<Int> {

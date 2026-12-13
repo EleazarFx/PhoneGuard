@@ -45,7 +45,6 @@ class PhoneGuardAdminReceiver : DeviceAdminReceiver() {
         if (totalAttempts >= 2) {
             Log.w(TAG, "!!! WRONG LOCK-SCREEN PIN THRESHOLD REACHED ($totalAttempts attempts) — TRIGGERING ALERT !!!")
             queueWrongPinEvent(context)
-            PhoneGuardService.triggerDecoy(context)
         } else {
             Log.i(TAG, "Lock-screen password failed 1 time (below threshold of 2 attempts) — ignoring premature/partial attempt")
         }
@@ -67,15 +66,6 @@ class PhoneGuardAdminReceiver : DeviceAdminReceiver() {
         val tamperCount = tokenStore.incrementTamperCount()
 
         queueEvent(appContext, "tamper")
-
-        // 1. Send SMS to trusted contacts immediately (bypass rate limit for critical tamper event)
-        try {
-            val timeStr = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", System.currentTimeMillis()).toString()
-            val smsMessage = "PhoneGuard ALERT: Tamper attempt at $timeStr. Count: $tamperCount"
-            SmsSender.sendAlertToTrustedContacts(appContext, smsMessage, bypassRateLimit = true)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to send emergency tamper SMS", e)
-        }
 
         val app = appContext as? mw.phoneguard.app.PhoneGuardApplication
         val scope = app?.appScope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)

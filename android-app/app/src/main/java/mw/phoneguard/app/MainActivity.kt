@@ -37,6 +37,9 @@ import mw.phoneguard.app.ui.auth.RegisterScreen
 import mw.phoneguard.app.ui.auth.ResetPasswordScreen
 import mw.phoneguard.app.ui.auth.ResetStep
 import mw.phoneguard.app.ui.contacts.ContactsScreen
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import mw.phoneguard.app.services.PhoneGuardAdminReceiver
 import mw.phoneguard.app.ui.home.HomeScreen
 import mw.phoneguard.app.ui.home.HomeViewModel
 import mw.phoneguard.app.ui.settings.SettingsScreen
@@ -46,6 +49,24 @@ class MainActivity : ComponentActivity() {
 
     private val authViewModel: AuthViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
+
+    private val adminLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        homeViewModel.refreshAdminState()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            homeViewModel.refreshAdminState()
+        }, 500)
+    }
+
+    private val batteryLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        homeViewModel.refreshAdminState()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            homeViewModel.refreshAdminState()
+        }, 500)
+    }
 
     private val bgLocationLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -142,6 +163,27 @@ class MainActivity : ComponentActivity() {
                     },
                     onRequestSmsPermission = {
                         smsLauncher.launch(getSmsPermissions())
+                    },
+                    onRequestDeviceAdmin = {
+                        val adminComponent = ComponentName(this@MainActivity, PhoneGuardAdminReceiver::class.java)
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "PhoneGuard needs Device Admin rights to detect wrong PIN attempts and secure your device."
+                            )
+                        }
+                        adminLauncher.launch(intent)
+                    },
+                    onDisableBatteryOptimization = {
+                        try {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = android.net.Uri.parse("package:$packageName")
+                            }
+                            batteryLauncher.launch(intent)
+                        } catch (_: Exception) {
+                            ProtectionChecklistHelper.openBatteryOptimizationSettings(this@MainActivity)
+                        }
                     }
                 )
             }
@@ -159,7 +201,9 @@ fun PhoneGuardApp(
     authViewModel: AuthViewModel,
     homeViewModel: HomeViewModel,
     onRequestBackgroundLocation: () -> Unit,
-    onRequestSmsPermission: () -> Unit
+    onRequestSmsPermission: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
+    onDisableBatteryOptimization: () -> Unit
 ) {
     val state by authViewModel.uiState.collectAsState()
     val isUnlocked by AppSessionManager.isUnlocked.collectAsState()
@@ -199,19 +243,9 @@ fun PhoneGuardApp(
                             protectionState = homeState.protectionState,
                             currentTrackingMode = homeState.currentTrackingMode,
                             onToggleAlertMode = homeViewModel::toggleAlertMode,
-                            onEnableAdminClick = {
-                                ProtectionChecklistHelper.openDeviceAdminSettings(context)
-                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                    homeViewModel.refreshAdminState()
-                                }, 1500)
-                            },
+                            onEnableAdminClick = onRequestDeviceAdmin,
                             onRequestBackgroundLocation = onRequestBackgroundLocation,
-                            onDisableBatteryOptimization = {
-                                ProtectionChecklistHelper.openBatteryOptimizationSettings(context)
-                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                    homeViewModel.refreshAdminState()
-                                }, 1500)
-                            },
+                            onDisableBatteryOptimization = onDisableBatteryOptimization,
                             onConfigureAutoStart = {
                                 ProtectionChecklistHelper.markAutoStartAcknowledged(context)
                                 val opened = OemAutoStartHelper.openAutoStartSettings(context)

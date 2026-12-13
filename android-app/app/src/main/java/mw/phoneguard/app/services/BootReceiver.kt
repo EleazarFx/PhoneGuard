@@ -28,7 +28,11 @@ class BootReceiver : BroadcastReceiver() {
                 return
             }
 
-            PhoneGuardService.startOnBoot(context)
+            if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                PhoneGuardService.start(context)
+            } else {
+                PhoneGuardService.startOnBoot(context)
+            }
             ServiceKeepAliveWorker.schedulePeriodic(context)
             Log.i(TAG, "PhoneGuardService start requested via $action")
         } catch (e: Exception) {

@@ -447,7 +447,7 @@ object AdaptiveLocationManager {
 
     fun formatMapsUrl(location: Location?): String {
         return if (location != null) {
-            "https://maps.google.com/?q=${location.latitude},${location.longitude}"
+            String.format(java.util.Locale.US, "https://maps.google.com/?q=%.5f,%.5f", location.latitude, location.longitude)
         } else {
             "Location unavailable"
         }

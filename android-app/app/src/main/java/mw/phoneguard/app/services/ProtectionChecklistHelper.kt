@@ -134,7 +134,12 @@ object ProtectionChecklistHelper {
     fun isDeviceAdminActive(context: Context): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
         val adminComponent = ComponentName(context, PhoneGuardAdminReceiver::class.java)
-        return dpm.isAdminActive(adminComponent)
+        if (dpm.isAdminActive(adminComponent)) return true
+        return try {
+            dpm.activeAdmins?.any { it.packageName == context.packageName } == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
@@ -154,13 +159,17 @@ object ProtectionChecklistHelper {
         try {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
             context.startActivity(intent)
         } catch (e: Exception) {
             try {
                 val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (context !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                 }
                 context.startActivity(fallbackIntent)
             } catch (_: Exception) {}
@@ -169,15 +178,49 @@ object ProtectionChecklistHelper {
 
     fun openDeviceAdminSettings(context: Context) {
         val adminComponent = ComponentName(context, PhoneGuardAdminReceiver::class.java)
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-            putExtra(
-                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "PhoneGuard needs Device Admin rights to detect wrong PIN attempts and secure your device."
-            )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+
+        if (dpm != null && dpm.isAdminActive(adminComponent)) {
+            try {
+                val intent = Intent("android.settings.DEVICE_ADMIN_SETTINGS")
+                if (context !is android.app.Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
+                try {
+                    val fallback = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                    if (context !is android.app.Activity) {
+                        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(fallback)
+                    return
+                } catch (_: Exception) {}
+            }
         }
-        context.startActivity(intent)
+
+        try {
+            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                putExtra(
+                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "PhoneGuard needs Device Admin rights to detect wrong PIN attempts and secure your device."
+                )
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val fallbackIntent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                if (context !is android.app.Activity) {
+                    fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallbackIntent)
+            } catch (_: Exception) {}
+        }
     }
 
     fun openSecuritySettings(context: Context) {
@@ -195,13 +238,17 @@ object ProtectionChecklistHelper {
                 if (targetAction == Settings.ACTION_ADD_ACCOUNT) {
                     putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
                 }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
             context.startActivity(intent)
         } catch (e: Exception) {
             try {
                 val fallbackIntent = Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (context !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                 }
                 context.startActivity(fallbackIntent)
             } catch (_: Exception) {}

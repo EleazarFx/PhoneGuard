@@ -15,6 +15,7 @@ import mw.phoneguard.app.data.local.PhoneGuardDatabase
 import mw.phoneguard.app.data.storage.TokenStore
 import mw.phoneguard.app.services.PhoneGuardAdminReceiver
 import mw.phoneguard.app.services.PhoneGuardService
+import mw.phoneguard.app.services.ProtectionChecklistHelper
 import mw.phoneguard.app.services.ServiceLogger
 
 data class SettingsUiState(
@@ -228,9 +229,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private fun checkAdminActive(): Boolean {
         val context = getApplication<Application>()
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
-        val admin = ComponentName(context, PhoneGuardAdminReceiver::class.java)
-        return dpm.isAdminActive(admin)
+        return ProtectionChecklistHelper.isDeviceAdminActive(context)
     }
 
     fun resetOriginalSim(onResult: (Boolean, String) -> Unit) {
