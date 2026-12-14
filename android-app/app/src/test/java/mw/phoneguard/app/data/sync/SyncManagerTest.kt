@@ -31,11 +31,12 @@ class SyncManagerTest {
 
     @Test
     fun testSilentEmailAlertTargetEvents() {
-        val targetAlertTypes = setOf("sim_change", "snatch", "wrong_pin")
+        val targetAlertTypes = setOf("sim_change", "snatch", "wrong_pin", "tamper")
         
         assertTrue("sim_change" in targetAlertTypes)
         assertTrue("snatch" in targetAlertTypes)
         assertTrue("wrong_pin" in targetAlertTypes)
+        assertTrue("tamper" in targetAlertTypes)
         assertFalse("restart" in targetAlertTypes)
         assertFalse("false_alarm" in targetAlertTypes)
     }

@@ -658,17 +658,17 @@ class PhoneGuardService : Service() {
         updateTrackingMode(TrackingMode.SUSPICIOUS)
 
         val deviceName = "${Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }} ${Build.MODEL}"
-        val opInfo = if (simDetails.operatorName.isNotBlank()) "${simDetails.operatorName} (${simDetails.operatorCode})"
+        val imeiPart = tokenStore.getImeiPart(prefix = "#", suffix = "")
+        val opInfo = if (simDetails.operatorName.isNotBlank()) simDetails.operatorName
                      else if (simDetails.operatorCode.isNotBlank()) simDetails.operatorCode
                      else "Foreign SIM"
 
-        val location = withTimeoutOrNull(8000L) {
-            AdaptiveLocationManager.fetchLocation(applicationContext)
-        } ?: AdaptiveLocationManager.fallbackLocationManager(applicationContext)
+        val location = LocationHelper.getLastKnownLocation(applicationContext, timeoutMs = 8000L)
+        val mapsLink = LocationHelper.formatMapsUrl(location)
 
-        val mapsLink = AdaptiveLocationManager.formatMapsUrl(location)
-
-        val alertMessage = "PhoneGuard ALERT: Foreign SIM inserted! Device: $deviceName. SIM: $opInfo. Loc: $mapsLink"
+        val shortDevice = deviceName.take(24)
+        val imeiStr = if (imeiPart.isNotBlank()) " ($imeiPart)" else ""
+        val alertMessage = "ALERT: Foreign SIM on $shortDevice$imeiStr! SIM: $opInfo. Loc: $mapsLink"
 
         var smsSent = false
         for (attempt in 1..3) {

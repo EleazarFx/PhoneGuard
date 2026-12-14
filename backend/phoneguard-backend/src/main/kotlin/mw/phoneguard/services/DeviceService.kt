@@ -206,7 +206,7 @@ class DeviceService {
             }
 
             if (emailService != null && ownerEmail != null) {
-                val shouldSendEmail = req.silentEmailAlert == true || (req.silentEmailAlert == null && req.type in setOf("sim_change", "snatch", "wrong_pin"))
+                val shouldSendEmail = req.silentEmailAlert == true || (req.silentEmailAlert == null && req.type in setOf("sim_change", "snatch", "wrong_pin", "tamper"))
                 if (shouldSendEmail) {
                     val emailTo = ownerEmail
                     val dName = deviceName

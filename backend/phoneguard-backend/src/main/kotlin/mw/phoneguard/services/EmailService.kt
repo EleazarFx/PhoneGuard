@@ -27,16 +27,36 @@ class EmailService(config: ApplicationConfig) {
             put("mail.smtp.starttls.required", "true")
             put("mail.smtp.host", smtpHost)
             put("mail.smtp.port", smtpPort)
-            put("mail.smtp.connectiontimeout", "5000")
-            put("mail.smtp.timeout", "5000")
-            put("mail.smtp.writetimeout", "5000")
+            put("mail.smtp.connectiontimeout", "30000")
+            put("mail.smtp.timeout", "30000")
+            put("mail.smtp.writetimeout", "30000")
             put("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3")
-            put("mail.smtp.ssl.trust", smtpHost)
+            put("mail.smtp.ssl.trust", "*")
         }
         Session.getInstance(props, object : Authenticator() {
             override fun getPasswordAuthentication() =
                 PasswordAuthentication(smtpUser, smtpPassword)
         })
+    }
+
+    private fun sendWithRetry(message: MimeMessage, maxRetries: Int = 3) {
+        var lastException: Exception? = null
+        for (attempt in 1..maxRetries) {
+            try {
+                Transport.send(message)
+                return
+            } catch (e: Exception) {
+                lastException = e
+                val errorDetails = e.cause?.message ?: e.message
+                println("[BACKEND EMAIL WARN] Transport send attempt $attempt/$maxRetries failed for recipient '${message.allRecipients?.firstOrNull()}': $errorDetails")
+                if (attempt < maxRetries) {
+                    Thread.sleep(1500)
+                }
+            }
+        }
+        if (lastException != null) {
+            throw lastException
+        }
     }
 
     suspend fun sendPasswordResetOtp(to: String, otp: String) {
@@ -55,7 +75,14 @@ class EmailService(config: ApplicationConfig) {
                     This code expires in 15 minutes.
                 """.trimIndent(), "utf-8")
             }
-            Transport.send(message)
+            try {
+                sendWithRetry(message)
+                println("[BACKEND EMAIL SENT] Successfully sent password reset OTP to $to")
+            } catch (e: Exception) {
+                val causeMsg = e.cause?.message ?: e.message
+                println("[BACKEND EMAIL ERROR] Failed to send password reset OTP to $to: $causeMsg")
+                throw e
+            }
         }
     }
 
@@ -76,7 +103,14 @@ class EmailService(config: ApplicationConfig) {
                     This code expires in 15 minutes. If you did not attempt to log in, please secure your account.
                 """.trimIndent(), "utf-8")
             }
-            Transport.send(message)
+            try {
+                sendWithRetry(message)
+                println("[BACKEND EMAIL SENT] Successfully sent new device verification code to $to")
+            } catch (e: Exception) {
+                val causeMsg = e.cause?.message ?: e.message
+                println("[BACKEND EMAIL ERROR] Failed to send new device verification code to $to: $causeMsg")
+                throw e
+            }
         }
     }
 
@@ -95,6 +129,7 @@ class EmailService(config: ApplicationConfig) {
                 "sim_change" -> "Unauthorized SIM Card Inserted"
                 "snatch" -> "Motion / Snatch Theft Detected"
                 "wrong_pin" -> "Failed PIN Entry Attempt"
+                "tamper" -> "Tamper Attempt Detected"
                 else -> "Security Alert ($eventType)"
             }
 
@@ -129,10 +164,11 @@ class EmailService(config: ApplicationConfig) {
                 """.trimIndent(), "utf-8")
             }
             try {
-                Transport.send(message)
+                sendWithRetry(message)
                 println("[BACKEND EMAIL SENT] Successfully sent silent security email alert to $to for event '$eventType'")
             } catch (e: Exception) {
-                println("[BACKEND EMAIL ERROR] Failed to send email to $to: ${e.message}")
+                val causeMsg = e.cause?.message ?: e.message
+                println("[BACKEND EMAIL ERROR] Failed to send email to $to: $causeMsg (Root Exception: ${e.javaClass.simpleName}: ${e.message})")
             }
         }
     }

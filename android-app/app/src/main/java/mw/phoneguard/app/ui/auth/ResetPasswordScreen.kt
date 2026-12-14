@@ -58,7 +58,7 @@ fun ResetPasswordScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -83,7 +83,7 @@ fun ResetPasswordScreen(
                     .clip(RoundedCornerShape(20.dp))
                     .background(PanelDark)
                     .border(1.dp, LineColor, RoundedCornerShape(20.dp))
-                    .padding(20.dp),
+                    .padding(horizontal = 14.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -96,26 +96,28 @@ fun ResetPasswordScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     val otpValue = state.otpCode
                     for (i in 0 until 6) {
                         val char = if (i < otpValue.length) otpValue[i].toString() else ""
                         Box(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .sizeIn(maxWidth = 46.dp, maxHeight = 46.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(BackgroundBlack)
                                 .border(
                                     width = if (char.isNotEmpty()) 2.dp else 1.dp,
                                     color = if (char.isNotEmpty()) GuardTeal else LineColor,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = char,
-                                fontSize = 20.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                                 color = TextPrimary

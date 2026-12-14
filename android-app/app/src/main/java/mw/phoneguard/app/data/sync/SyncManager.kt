@@ -135,7 +135,7 @@ class SyncManager(private val context: Context) {
 
         Log.d(TAG, "Attempting to sync ${unsynced.size} events...")
 
-        val targetAlertTypes = setOf("sim_change", "snatch", "wrong_pin")
+        val targetAlertTypes = setOf("sim_change", "snatch", "wrong_pin", "tamper")
         val isSilentEmailEnabled = tokenStore.isSilenceEmailEnabled()
 
         for (event in unsynced) {
