@@ -44,6 +44,64 @@ class TokenStore private constructor(private val context: Context) {
             }
         }
 
+    private val dpPrefs: SharedPreferences
+        get() {
+            val dpContext = context.applicationContext.createDeviceProtectedStorageContext()
+            return dpContext.getSharedPreferences("phoneguard_dp_prefs", Context.MODE_PRIVATE)
+        }
+
+    fun syncDpStorage() {
+        val um = context.applicationContext.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+        if (um?.isUserUnlocked == false) return
+
+        try {
+            val ce = encryptedPrefs ?: createEncryptedPrefs(context.applicationContext)
+            val editor = dpPrefs.edit()
+
+            copyString(ce, editor, KEY_ACCESS_TOKEN)
+            copyString(ce, editor, KEY_REFRESH_TOKEN)
+            copyString(ce, editor, KEY_USER_EMAIL)
+            copyString(ce, editor, KEY_DEVICE_ID)
+            copyString(ce, editor, KEY_DEVICE_TOKEN)
+            copyString(ce, editor, KEY_SIM_OPERATOR)
+            copyString(ce, editor, KEY_SIM_COUNTRY)
+            copyString(ce, editor, KEY_SIM_OPERATOR_CODE)
+            copyString(ce, editor, KEY_SIM_SUBSCRIPTION_ID)
+            copyString(ce, editor, KEY_DEVICE_IMEI)
+            copyString(ce, editor, KEY_DEVICE_IMEI_1)
+            copyString(ce, editor, KEY_DEVICE_IMEI_2)
+            copyString(ce, editor, KEY_CURRENT_TRACKING_MODE)
+
+            copyStringSet(ce, editor, KEY_ORIGINAL_SIM_OPERATORS)
+            copyStringSet(ce, editor, KEY_ORIGINAL_SIM_COUNTRIES)
+            copyStringSet(ce, editor, KEY_ORIGINAL_SIM_CODES)
+            copyStringSet(ce, editor, KEY_ORIGINAL_SIM_SUBSCRIPTIONS)
+            copyStringSet(ce, editor, KEY_LAST_ALERTED_SIM_CODES)
+            copyStringSet(ce, editor, KEY_TRUSTED_CONTACTS)
+
+            copyBoolean(ce, editor, KEY_ALERT_MODE_ARMED)
+            copyBoolean(ce, editor, KEY_PERIODIC_LOCATION)
+
+            editor.apply()
+        } catch (e: Exception) {
+            Log.w("TokenStore", "Failed to sync preferences to Device Protected storage: ${e.message}")
+        }
+    }
+
+    private fun copyString(from: SharedPreferences, to: SharedPreferences.Editor, key: String) {
+        val value = from.getString(key, null)
+        if (value != null) to.putString(key, value) else to.remove(key)
+    }
+
+    private fun copyStringSet(from: SharedPreferences, to: SharedPreferences.Editor, key: String) {
+        val value = from.getStringSet(key, null)
+        if (value != null) to.putStringSet(key, value) else to.remove(key)
+    }
+
+    private fun copyBoolean(from: SharedPreferences, to: SharedPreferences.Editor, key: String) {
+        if (from.contains(key)) to.putBoolean(key, from.getBoolean(key, false)) else to.remove(key)
+    }
+
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -81,10 +139,12 @@ class TokenStore private constructor(private val context: Context) {
             .putString(KEY_ACCESS_TOKEN, accessToken)
             .putString(KEY_REFRESH_TOKEN, refreshToken)
             .apply()
+        syncDpStorage()
     }
 
     fun saveUserEmail(email: String) {
         prefs.edit().putString(KEY_USER_EMAIL, email).apply()
+        syncDpStorage()
     }
 
     fun getUserEmail(): String? = prefs.getString(KEY_USER_EMAIL, null)
@@ -96,6 +156,7 @@ class TokenStore private constructor(private val context: Context) {
             .putString(KEY_DEVICE_ID, deviceId)
             .putString(KEY_DEVICE_TOKEN, deviceToken)
             .apply()
+        syncDpStorage()
     }
 
     fun getDeviceId(): String? = prefs.getString(KEY_DEVICE_ID, null)
@@ -110,10 +171,12 @@ class TokenStore private constructor(private val context: Context) {
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_USER_EMAIL)
             .apply()
+        try { dpPrefs.edit().remove(KEY_ACCESS_TOKEN).remove(KEY_REFRESH_TOKEN).remove(KEY_USER_EMAIL).apply() } catch (_: Exception) {}
     }
 
     fun clearAll() {
         prefs.edit().clear().apply()
+        try { dpPrefs.edit().clear().apply() } catch (_: Exception) {}
     }
 
     fun saveSimIdentity(
@@ -128,6 +191,7 @@ class TokenStore private constructor(private val context: Context) {
             .putString(KEY_SIM_OPERATOR_CODE, operatorCode)
             .putString(KEY_SIM_SUBSCRIPTION_ID, subscriptionId)
             .apply()
+        syncDpStorage()
     }
 
     fun getSimOperatorName(): String? = prefs.getString(KEY_SIM_OPERATOR, null)
@@ -147,6 +211,7 @@ class TokenStore private constructor(private val context: Context) {
             .putStringSet(KEY_ORIGINAL_SIM_CODES, codes)
             .putStringSet(KEY_ORIGINAL_SIM_SUBSCRIPTIONS, subscriptions)
             .apply()
+        syncDpStorage()
     }
 
     fun getOriginalSimOperators(): Set<String>? = prefs.getStringSet(KEY_ORIGINAL_SIM_OPERATORS, null)
@@ -225,6 +290,7 @@ class TokenStore private constructor(private val context: Context) {
     fun saveTrustedContacts(contacts: List<Pair<String, String>>) {
         val set = contacts.map { "${it.first}|${it.second}" }.toSet()
         prefs.edit().putStringSet(KEY_TRUSTED_CONTACTS, set).apply()
+        syncDpStorage()
     }
 
     fun isVideoEvidenceEnabled(): Boolean = prefs.getBoolean(KEY_VIDEO_EVIDENCE, false)
